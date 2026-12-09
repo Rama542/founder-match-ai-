@@ -1,0 +1,1026 @@
+// FounderMatch AI — MySQL schema (Prisma ORM)
+// Conventions: cuid string ids, UTC DateTime, Decimal(18,2) money + separate currency column.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── Enums ─────────────────────────
+
+enum Role {
+  FOUNDER
+  INVESTOR
+  MENTOR
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum FundingStage {
+  IDEA
+  PRE_SEED
+  SEED
+  SERIES_A
+  SERIES_B_PLUS
+}
+
+enum InvestorType {
+  ANGEL
+  VENTURE_CAPITAL
+  MICRO_VC
+  CORPORATE_VC
+  ACCELERATOR
+  INCUBATOR
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum Visibility {
+  PUBLIC
+  MATCHES_ONLY
+  PRIVATE
+}
+
+enum ProductStatus {
+  CONCEPT
+  PROTOTYPE
+  MVP
+  LAUNCHED
+  SCALING
+}
+
+enum StartupStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum SwipeDirection {
+  INTERESTED
+  PASS
+}
+
+enum MatchStatus {
+  ACTIVE
+  UNMATCHED
+}
+
+enum MatchSource {
+  SWIPE
+  CONNECTION_REQUEST
+}
+
+enum RequestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+enum AssessmentStatus {
+  COMPLETED
+  INSUFFICIENT_DATA
+  FAILED
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  FILE
+  SYSTEM
+}
+
+enum PostCategory {
+  GENERAL
+  STARTUP_UPDATE
+  MILESTONE
+  FUNDING
+  PRODUCT_LAUNCH
+  INSIGHT
+}
+
+enum ContentStatus {
+  VISIBLE
+  HIDDEN
+}
+
+enum MeetingStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+enum PipelineStage {
+  DISCOVERED
+  SHORTLISTED
+  MATCHED
+  INITIAL_MEETING
+  DUE_DILIGENCE
+  UNDER_EVALUATION
+  INVESTMENT_INTEREST
+  CLOSED
+  PASSED
+}
+
+enum ReportTarget {
+  USER
+  POST
+  COMMENT
+  MESSAGE
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  ACTIONED
+  DISMISSED
+}
+
+enum DocumentKind {
+  PITCH_DECK
+  PRODUCT_IMAGE
+  SCREENSHOT
+  SUPPORTING
+}
+
+enum FileVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+// ───────────────────────── Identity ─────────────────────────
+
+model User {
+  id                  String        @id @default(cuid())
+  email               String        @unique @db.VarChar(191)
+  passwordHash        String?       @db.VarChar(255)
+  fullName            String        @db.VarChar(120)
+  role                Role?
+  status              AccountStatus @default(ACTIVE)
+  emailVerifiedAt     DateTime?
+  phone               String?       @db.VarChar(32)
+  avatarUrl           String?       @db.VarChar(512)
+  coverUrl            String?       @db.VarChar(512)
+  headline            String?       @db.VarChar(160)
+  bio                 String?       @db.Text
+  location            String?       @db.VarChar(120)
+  linkedinUrl         String?       @db.VarChar(255)
+  website             String?       @db.VarChar(255)
+  profileCompleted    Boolean       @default(false)
+  // privacy
+  discoverable        Boolean       @default(true)
+  showOnlineStatus    Boolean       @default(true)
+  showReadReceipts    Boolean       @default(true)
+  aiProcessingConsent Boolean       @default(false)
+  isDemo              Boolean       @default(false)
+  failedLoginCount    Int           @default(0)
+  lockedUntil         DateTime?
+  lastActiveAt        DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  deletedAt           DateTime?
+
+  sessions            UserSession[]
+  externalAccounts    ExternalAuthAccount[]
+  emailVerifications  EmailVerification[]
+  passwordResets      PasswordResetToken[]
+  founderProfile      FounderProfile?
+  investorProfile     InvestorProfile?
+  mentorProfile       MentorProfile?
+  startups            Startup[]              @relation("StartupOwner")
+  startupMemberships  StartupMember[]
+  discoveryPreference DiscoveryPreference?
+  swipesMade          Swipe[]                @relation("SwipeActor")
+  swipesReceived      Swipe[]                @relation("SwipeTarget")
+  matchesA            Match[]                @relation("MatchUserA")
+  matchesB            Match[]                @relation("MatchUserB")
+  requestsSent        ConnectionRequest[]    @relation("RequestFrom")
+  requestsReceived    ConnectionRequest[]    @relation("RequestTo")
+  shortlists          Shortlist[]            @relation("ShortlistOwner")
+  shortlistedBy       Shortlist[]            @relation("ShortlistTarget")
+  assessmentsRequested AiAssessment[]
+  aiConversations     AiConversation[]
+  recommendations     RecommendationHistory[] @relation("RecUser")
+  conversationMembers ConversationMember[]
+  messages            Message[]
+  posts               Post[]
+  comments            Comment[]
+  postLikes           PostLike[]
+  following           Follow[]               @relation("Follower")
+  followers           Follow[]               @relation("Following")
+  bookmarks           Bookmark[]
+  pollVotes           PollVote[]
+  meetingsOrganized   Meeting[]              @relation("MeetingOrganizer")
+  meetingsInvited     Meeting[]              @relation("MeetingInvitee")
+  notifications       Notification[]
+  deviceTokens        DeviceToken[]
+  notificationPrefs   NotificationPreference?
+  pipelines           InvestmentPipeline[]
+  pipelineNotes       PipelineNote[]
+  verificationRequests VerificationRequest[] @relation("VerificationRequester")
+  blocking            BlockedUser[]          @relation("Blocker")
+  blockedBy           BlockedUser[]          @relation("Blocked")
+  reports             Report[]
+  uploads             Upload[]
+  searchHistory       SearchHistory[]
+  auditLogs           AuditLog[]
+
+  @@index([role, status, discoverable])
+  @@index([lastActiveAt])
+  @@fulltext([fullName, headline])
+  @@map("users")
+}
+
+model UserSession {
+  id               String    @id @default(cuid())
+  userId           String
+  refreshTokenHash String    @unique @db.VarChar(128)
+  familyId         String    @db.VarChar(64)
+  userAgent        String?   @db.VarChar(255)
+  ipAddress        String?   @db.VarChar(64)
+  platform         String?   @db.VarChar(32)
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  rotatedAt        DateTime?
+  lastUsedAt       DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@map("user_sessions")
+}
+
+model ExternalAuthAccount {
+  id             String   @id @default(cuid())
+  userId         String
+  provider       String   @db.VarChar(32)
+  providerUserId String   @db.VarChar(191)
+  email          String?  @db.VarChar(191)
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+  @@map("external_auth_accounts")
+}
+
+model EmailVerification {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique @db.VarChar(128)
+  codeHash  String?   @db.VarChar(128)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("email_verifications")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique @db.VarChar(128)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+// ───────────────────────── Profiles ─────────────────────────
+
+model FounderProfile {
+  userId     String   @id
+  education  String?  @db.Text
+  experience String?  @db.Text
+  skills     Json?
+  wizardStep Int      @default(1)
+  completion Int      @default(0)
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("founder_profiles")
+}
+
+model InvestorProfile {
+  userId               String             @id
+  firmName             String?            @db.VarChar(160)
+  investorType         InvestorType?
+  yearsExperience      Int?
+  thesis               String?            @db.Text
+  minInvestment        Decimal?           @db.Decimal(18, 2)
+  maxInvestment        Decimal?           @db.Decimal(18, 2)
+  currency             String             @default("INR") @db.VarChar(3)
+  preferredStages      Json?
+  preferredGeographies Json?
+  portfolioCompanies   Json?
+  mentorshipAvailable  Boolean            @default(false)
+  verificationStatus   VerificationStatus @default(UNVERIFIED)
+  wizardStep           Int                @default(1)
+  completion           Int                @default(0)
+  updatedAt            DateTime           @updatedAt
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  industries           InvestorIndustry[]
+
+  @@index([investorType])
+  @@fulltext([firmName, thesis])
+  @@map("investor_profiles")
+}
+
+model MentorProfile {
+  userId    String   @id
+  expertise Json?
+  available Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("mentor_profiles")
+}
+
+model Industry {
+  id        String             @id @default(cuid())
+  slug      String             @unique @db.VarChar(64)
+  name      String             @db.VarChar(80)
+  startups  StartupIndustry[]
+  investors InvestorIndustry[]
+
+  @@map("industries")
+}
+
+model InvestorIndustry {
+  investorId String
+  industryId String
+  investor   InvestorProfile @relation(fields: [investorId], references: [userId], onDelete: Cascade)
+  industry   Industry        @relation(fields: [industryId], references: [id], onDelete: Cascade)
+
+  @@id([investorId, industryId])
+  @@index([industryId])
+  @@map("investor_industries")
+}
+
+/// Saved discovery filters + preferences (spec table: investor_preferences, generalised to all roles)
+model DiscoveryPreference {
+  userId    String   @id
+  filters   Json
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("investor_preferences")
+}
+
+// ───────────────────────── Startups ─────────────────────────
+
+model Startup {
+  id                   String             @id @default(cuid())
+  ownerId              String
+  name                 String             @db.VarChar(120)
+  logoUrl              String?            @db.VarChar(512)
+  coverUrl             String?            @db.VarChar(512)
+  website              String?            @db.VarChar(255)
+  tagline              String?            @db.VarChar(200)
+  description          String?            @db.Text
+  foundedAt            DateTime?
+  headquarters         String?            @db.VarChar(120)
+  teamSize             Int?
+  problem              String?            @db.Text
+  solution             String?            @db.Text
+  targetMarket         String?            @db.Text
+  targetCustomers      String?            @db.Text
+  usp                  String?            @db.Text
+  competitors          String?            @db.Text
+  businessModel        String?            @db.Text
+  revenueModel         String?            @db.Text
+  stage                FundingStage?
+  fundingRequired      Decimal?           @db.Decimal(18, 2)
+  fundingRaised        Decimal?           @db.Decimal(18, 2)
+  currency             String             @default("INR") @db.VarChar(3)
+  productStatus        ProductStatus?
+  demoVideoUrl         String?            @db.VarChar(512)
+  founderIntro         String?            @db.Text
+  status               StartupStatus      @default(DRAFT)
+  verificationStatus   VerificationStatus @default(UNVERIFIED)
+  financialsVisibility Visibility         @default(MATCHES_ONLY)
+  pitchDeckVisibility  Visibility         @default(MATCHES_ONLY)
+  wizardStep           Int                @default(1)
+  completion           Int                @default(0)
+  latestScore          Int?
+  isDemo               Boolean            @default(false)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  owner                User               @relation("StartupOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  industries           StartupIndustry[]
+  members              StartupMember[]
+  metrics              StartupMetrics[]
+  documents            StartupDocument[]
+  assessments          AiAssessment[]
+  pipelines            InvestmentPipeline[]
+  matches              Match[]
+
+  @@index([ownerId])
+  @@index([status, stage])
+  @@fulltext([name, tagline, description])
+  @@map("startups")
+}
+
+model StartupIndustry {
+  startupId  String
+  industryId String
+  startup    Startup  @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  industry   Industry @relation(fields: [industryId], references: [id], onDelete: Cascade)
+
+  @@id([startupId, industryId])
+  @@index([industryId])
+  @@map("startup_industries")
+}
+
+model StartupMember {
+  startupId String
+  userId    String
+  title     String?  @db.VarChar(80)
+  createdAt DateTime @default(now())
+  startup   Startup  @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([startupId, userId])
+  @@map("startup_members")
+}
+
+/// One row per reported metrics snapshot. Values are founder-reported unless `verified` is true.
+model StartupMetrics {
+  id                String   @id @default(cuid())
+  startupId         String
+  mrr               Decimal? @db.Decimal(18, 2)
+  arr               Decimal? @db.Decimal(18, 2)
+  activeCustomers   Int?
+  customerGrowthPct Decimal? @db.Decimal(7, 2)
+  revenueGrowthPct  Decimal? @db.Decimal(7, 2)
+  monthlyExpenses   Decimal? @db.Decimal(18, 2)
+  runwayMonths      Int?
+  retentionPct      Decimal? @db.Decimal(5, 2)
+  verified          Boolean  @default(false)
+  recordedAt        DateTime @default(now())
+  startup           Startup  @relation(fields: [startupId], references: [id], onDelete: Cascade)
+
+  @@index([startupId, recordedAt])
+  @@map("startup_metrics")
+}
+
+model StartupDocument {
+  id         String       @id @default(cuid())
+  startupId  String
+  uploadId   String
+  kind       DocumentKind
+  title      String?      @db.VarChar(160)
+  visibility Visibility   @default(MATCHES_ONLY)
+  createdAt  DateTime     @default(now())
+  startup    Startup      @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  upload     Upload       @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+
+  @@index([startupId, kind])
+  @@map("startup_documents")
+}
+
+model Upload {
+  id           String            @id @default(cuid())
+  ownerId      String
+  storageKey   String            @unique @db.VarChar(255)
+  originalName String            @db.VarChar(255)
+  mimeType     String            @db.VarChar(100)
+  sizeBytes    Int
+  visibility   FileVisibility
+  purpose      String            @db.VarChar(40)
+  createdAt    DateTime          @default(now())
+  owner        User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  documents    StartupDocument[]
+  attachments  MessageAttachment[]
+  postMedia    PostMedia[]
+
+  @@index([ownerId])
+  @@map("uploads")
+}
+
+// ───────────────────────── Matchmaking ─────────────────────────
+
+model Swipe {
+  id              String         @id @default(cuid())
+  actorId         String
+  targetUserId    String
+  targetStartupId String?
+  direction       SwipeDirection
+  createdAt       DateTime       @default(now())
+  actor           User           @relation("SwipeActor", fields: [actorId], references: [id], onDelete: Cascade)
+  target          User           @relation("SwipeTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  @@unique([actorId, targetUserId])
+  @@index([targetUserId, direction])
+  @@index([actorId, createdAt])
+  @@map("swipes")
+}
+
+model Match {
+  id            String        @id @default(cuid())
+  userAId       String
+  userBId       String
+  startupId     String?
+  source        MatchSource   @default(SWIPE)
+  compatibility Int?
+  reasons       Json?
+  status        MatchStatus   @default(ACTIVE)
+  unmatchedById String?
+  unmatchedAt   DateTime?
+  createdAt     DateTime      @default(now())
+  userA         User          @relation("MatchUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB         User          @relation("MatchUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  startup       Startup?      @relation(fields: [startupId], references: [id], onDelete: SetNull)
+  conversation  Conversation?
+
+  @@unique([userAId, userBId])
+  @@index([userBId, status])
+  @@index([userAId, status])
+  @@map("matches")
+}
+
+model ConnectionRequest {
+  id        String        @id @default(cuid())
+  fromId    String
+  toId      String
+  message   String?       @db.VarChar(500)
+  status    RequestStatus @default(PENDING)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  from      User          @relation("RequestFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to        User          @relation("RequestTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@unique([fromId, toId])
+  @@index([toId, status])
+  @@map("connection_requests")
+}
+
+model Shortlist {
+  ownerId      String
+  targetUserId String
+  createdAt    DateTime @default(now())
+  owner        User     @relation("ShortlistOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  target       User     @relation("ShortlistTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  @@id([ownerId, targetUserId])
+  @@map("shortlists")
+}
+
+model RecommendationHistory {
+  id           String   @id @default(cuid())
+  userId       String
+  targetUserId String
+  score        Int
+  reasons      Json?
+  createdAt    DateTime @default(now())
+  user         User     @relation("RecUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("recommendation_history")
+}
+
+// ───────────────────────── AI ─────────────────────────
+
+model AiAssessment {
+  id                  String               @id @default(cuid())
+  startupId           String
+  requestedById       String?
+  status              AssessmentStatus
+  overallScore        Int?
+  stars               Int?
+  label               String?              @db.VarChar(40)
+  evidenceCompleteness Int
+  confidence          String               @db.VarChar(16)
+  strengths           Json
+  weaknesses          Json
+  risks               Json
+  missingInformation  Json
+  recommendations     Json
+  suggestedInvestorTypes Json
+  rubricVersion       String               @db.VarChar(32)
+  engine              String               @db.VarChar(64)
+  createdAt           DateTime             @default(now())
+  startup             Startup              @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  requestedBy         User?                @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+  details             AiAssessmentDetail[]
+
+  @@index([startupId, createdAt])
+  @@map("ai_assessments")
+}
+
+model AiAssessmentDetail {
+  id           String       @id @default(cuid())
+  assessmentId String
+  category     String       @db.VarChar(48)
+  label        String       @db.VarChar(80)
+  score        Decimal      @db.Decimal(5, 2)
+  maxScore     Int
+  rationale    String       @db.Text
+  evidence     Json
+  assessment   AiAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@index([assessmentId])
+  @@map("ai_assessment_details")
+}
+
+model AiConversation {
+  id        String      @id @default(cuid())
+  userId    String
+  title     String      @db.VarChar(160)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  AiMessage[]
+
+  @@index([userId, updatedAt])
+  @@map("ai_conversations")
+}
+
+model AiMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  role           String         @db.VarChar(16)
+  content        String         @db.Text
+  provider       String?        @db.VarChar(32)
+  createdAt      DateTime       @default(now())
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("ai_messages")
+}
+
+// ───────────────────────── Messaging ─────────────────────────
+
+model Conversation {
+  id            String               @id @default(cuid())
+  matchId       String?              @unique
+  lastMessageAt DateTime?
+  createdAt     DateTime             @default(now())
+  match         Match?               @relation(fields: [matchId], references: [id], onDelete: SetNull)
+  members       ConversationMember[]
+  messages      Message[]
+  meetings      Meeting[]
+
+  @@index([lastMessageAt])
+  @@map("conversations")
+}
+
+model ConversationMember {
+  conversationId String
+  userId         String
+  lastReadAt     DateTime?
+  joinedAt       DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_members")
+}
+
+model Message {
+  id             String              @id @default(cuid())
+  conversationId String
+  senderId       String
+  clientId       String              @db.VarChar(64)
+  type           MessageType         @default(TEXT)
+  body           String              @db.Text
+  deliveredAt    DateTime?
+  readAt         DateTime?
+  createdAt      DateTime            @default(now())
+  deletedAt      DateTime?
+  conversation   Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User                @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  attachments    MessageAttachment[]
+
+  @@unique([senderId, clientId])
+  @@index([conversationId, createdAt])
+  @@fulltext([body])
+  @@map("messages")
+}
+
+model MessageAttachment {
+  id        String  @id @default(cuid())
+  messageId String
+  uploadId  String
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  upload    Upload  @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@map("message_attachments")
+}
+
+// ───────────────────────── Community ─────────────────────────
+
+model Post {
+  id           String        @id @default(cuid())
+  authorId     String
+  category     PostCategory  @default(GENERAL)
+  body         String        @db.Text
+  status       ContentStatus @default(VISIBLE)
+  likeCount    Int           @default(0)
+  commentCount Int           @default(0)
+  editedAt     DateTime?
+  deletedAt    DateTime?
+  isDemo       Boolean       @default(false)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  author       User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  media        PostMedia[]
+  comments     Comment[]
+  likes        PostLike[]
+  bookmarks    Bookmark[]
+  pollOptions  PollOption[]
+
+  @@index([createdAt])
+  @@index([authorId, createdAt])
+  @@index([category, createdAt])
+  @@fulltext([body])
+  @@map("posts")
+}
+
+model PostMedia {
+  id       String @id @default(cuid())
+  postId   String
+  uploadId String
+  position Int    @default(0)
+  post     Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  upload   Upload @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+  @@map("post_media")
+}
+
+model PollOption {
+  id       String     @id @default(cuid())
+  postId   String
+  label    String     @db.VarChar(120)
+  position Int
+  post     Post       @relation(fields: [postId], references: [id], onDelete: Cascade)
+  votes    PollVote[]
+
+  @@index([postId])
+  @@map("poll_options")
+}
+
+model PollVote {
+  postId   String
+  userId   String
+  optionId String
+  option   PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@index([optionId])
+  @@map("poll_votes")
+}
+
+model Comment {
+  id        String    @id @default(cuid())
+  postId    String
+  authorId  String
+  parentId  String?
+  body      String    @db.Text
+  createdAt DateTime  @default(now())
+  deletedAt DateTime?
+  post      Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent    Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   Comment[] @relation("CommentReplies")
+
+  @@index([postId, createdAt])
+  @@map("comments")
+}
+
+model PostLike {
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@index([userId])
+  @@map("post_likes")
+}
+
+model Follow {
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+  follower    User     @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+model Bookmark {
+  userId    String
+  postId    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@map("bookmarks")
+}
+
+// ───────────────────────── Meetings ─────────────────────────
+
+model Meeting {
+  id              String        @id @default(cuid())
+  organizerId     String
+  inviteeId       String
+  conversationId  String?
+  title           String        @db.VarChar(160)
+  agenda          String?       @db.Text
+  startsAt        DateTime
+  durationMinutes Int
+  timezone        String        @db.VarChar(64)
+  meetingLink     String?       @db.VarChar(512)
+  status          MeetingStatus @default(PENDING)
+  reminderSentAt  DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  organizer       User          @relation("MeetingOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
+  invitee         User          @relation("MeetingInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
+  conversation    Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([organizerId, startsAt])
+  @@index([inviteeId, startsAt])
+  @@map("meetings")
+}
+
+// ───────────────────────── Notifications ─────────────────────────
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String    @db.VarChar(40)
+  title     String    @db.VarChar(160)
+  body      String    @db.VarChar(500)
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model DeviceToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique @db.VarChar(255)
+  platform  String   @db.VarChar(16)
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("device_tokens")
+}
+
+model NotificationPreference {
+  userId        String   @id
+  matches       Boolean  @default(true)
+  messages      Boolean  @default(true)
+  meetings      Boolean  @default(true)
+  community     Boolean  @default(true)
+  assessments   Boolean  @default(true)
+  hidePreviews  Boolean  @default(true)
+  updatedAt     DateTime @updatedAt
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+// ───────────────────────── Investment pipeline ─────────────────────────
+
+model InvestmentPipeline {
+  id         String         @id @default(cuid())
+  investorId String
+  startupId  String
+  stage      PipelineStage  @default(DISCOVERED)
+  reminderAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  investor   User           @relation(fields: [investorId], references: [id], onDelete: Cascade)
+  startup    Startup        @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  notes      PipelineNote[]
+
+  @@unique([investorId, startupId])
+  @@index([investorId, stage])
+  @@map("investment_pipelines")
+}
+
+model PipelineNote {
+  id         String             @id @default(cuid())
+  pipelineId String
+  authorId   String
+  body       String             @db.Text
+  createdAt  DateTime           @default(now())
+  pipeline   InvestmentPipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  author     User               @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([pipelineId, createdAt])
+  @@map("pipeline_notes")
+}
+
+// ───────────────────────── Trust & safety ─────────────────────────
+
+model VerificationRequest {
+  id           String             @id @default(cuid())
+  userId       String
+  kind         String             @db.VarChar(16)
+  startupId    String?
+  uploadId     String?
+  note         String?            @db.Text
+  status       VerificationStatus @default(PENDING)
+  reviewerId   String?
+  reviewNote   String?            @db.Text
+  reviewedAt   DateTime?
+  createdAt    DateTime           @default(now())
+  user         User               @relation("VerificationRequester", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@map("verification_requests")
+}
+
+model BlockedUser {
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("blocked_users")
+}
+
+model Report {
+  id         String       @id @default(cuid())
+  reporterId String
+  targetType ReportTarget
+  targetId   String       @db.VarChar(64)
+  reason     String       @db.VarChar(64)
+  details    String?      @db.Text
+  status     ReportStatus @default(OPEN)
+  createdAt  DateTime     @default(now())
+  reporter   User         @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+  @@map("reports")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String   @db.VarChar(64)
+  entity    String?  @db.VarChar(40)
+  entityId  String?  @db.VarChar(64)
+  meta      Json?
+  ipAddress String?  @db.VarChar(64)
+  createdAt DateTime @default(now())
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+model SearchHistory {
+  id        String   @id @default(cuid())
+  userId    String
+  query     String   @db.VarChar(120)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("search_history")
+}

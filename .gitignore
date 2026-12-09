@@ -1,0 +1,49 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+key.properties
+google-services.json
+GoogleService-Info.plist
+firebase-service-account*.json
+
+# Node
+node_modules/
+dist/
+coverage/
+
+# Backend local storage
+backend/storage/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+ai-service/models/*.joblib
+
+# Flutter
+mobile/.dart_tool/
+mobile/build/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.packages
+mobile/.idea/
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/ios/Pods/
+mobile/ios/.symlinks/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local dev MySQL instance
+.mysql-dev/
+
+# Integration-test upload output
+backend/storage-test/

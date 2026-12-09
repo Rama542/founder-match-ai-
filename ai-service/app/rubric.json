@@ -1,0 +1,29 @@
+{
+  "version": "rubric-1.0.0",
+  "description": "Initial product heuristics for FounderMatch AI startup assessments. Weights are configurable and are NOT scientifically validated success probabilities.",
+  "categories": [
+    { "key": "problem_solution", "label": "Problem & solution clarity", "maxScore": 15 },
+    { "key": "market", "label": "Market opportunity", "maxScore": 20 },
+    { "key": "traction", "label": "Traction & customer validation", "maxScore": 20 },
+    { "key": "business_model", "label": "Business model quality", "maxScore": 15 },
+    { "key": "differentiation", "label": "Competitive differentiation", "maxScore": 10 },
+    { "key": "team", "label": "Team & execution readiness", "maxScore": 10 },
+    { "key": "financial", "label": "Financial sustainability", "maxScore": 10 }
+  ],
+  "stars": [
+    { "min": 85, "stars": 5, "label": "Exceptional" },
+    { "min": 70, "stars": 4, "label": "Strong" },
+    { "min": 55, "stars": 3, "label": "Promising" },
+    { "min": 40, "stars": 2, "label": "Developing" },
+    { "min": 0, "stars": 1, "label": "Early" }
+  ],
+  "minimumEvidenceCompleteness": 35,
+  "stageBenchmarks": {
+    "IDEA": { "customers": 0, "mrrInr": 0, "teamSize": 1, "productStatus": "CONCEPT" },
+    "PRE_SEED": { "customers": 10, "mrrInr": 0, "teamSize": 2, "productStatus": "PROTOTYPE" },
+    "SEED": { "customers": 100, "mrrInr": 200000, "teamSize": 4, "productStatus": "MVP" },
+    "SERIES_A": { "customers": 1000, "mrrInr": 2500000, "teamSize": 15, "productStatus": "LAUNCHED" },
+    "SERIES_B_PLUS": { "customers": 10000, "mrrInr": 20000000, "teamSize": 50, "productStatus": "SCALING" }
+  },
+  "approximateFxToInr": { "INR": 1, "USD": 83, "EUR": 90, "GBP": 105, "SGD": 62, "AED": 22.6 }
+}

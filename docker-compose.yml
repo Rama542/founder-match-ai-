@@ -1,0 +1,42 @@
+# Local development stack. The Flutter app runs separately with the Flutter SDK.
+# Usage: docker compose up -d --build
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change_me_root}
+      MYSQL_DATABASE: foundermatch
+      MYSQL_USER: foundermatch
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-foundermatch_dev}
+    ports: ["3306:3306"]
+    volumes: [mysql_data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  ai-service:
+    build: ./ai-service
+    env_file: ./ai-service/.env
+    ports: ["8000:8000"]
+
+  backend:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: mysql://foundermatch:${MYSQL_PASSWORD:-foundermatch_dev}@mysql:3306/foundermatch
+      AI_SERVICE_URL: http://ai-service:8000
+      REDIS_URL: redis://redis:6379
+    ports: ["3000:3000"]
+    depends_on:
+      mysql: { condition: service_healthy }
+      ai-service: { condition: service_started }
+    volumes: [backend_storage:/app/storage]
+
+volumes:
+  mysql_data:
+  backend_storage:
