@@ -74,8 +74,11 @@ jobs:
           kubectl -n foundermatch describe pods | tail -n 80
           for d in statefulset/mysql deploy/ai-service deploy/api deploy/web; do echo "== $d"; kubectl -n foundermatch logs $d --tail=80 || true; done
 
+      # Needs Settings → Actions → General → Workflow permissions = "Read and write". Optional:
+      # Render builds from the Dockerfiles; these images are for Kubernetes clusters.
       - name: Publish images to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           owner=$(echo "$REGISTRY" | tr '[:upper:]' '[:lower:]')
