@@ -1,6 +1,14 @@
 # Flutter web app served by nginx, which also reverse-proxies the API (see nginx.web.conf.template).
 # Build context: repository root.
-FROM ghcr.io/cirruslabs/flutter:stable AS build
+FROM debian:bookworm-slim AS build
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git curl unzip xz-utils ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+# Pinned to the Flutter release the app is developed and tested with.
+ARG FLUTTER_VERSION=3.44.6
+RUN git clone --depth 1 --branch ${FLUTTER_VERSION} https://github.com/flutter/flutter.git /opt/flutter
+ENV PATH=/opt/flutter/bin:$PATH
+RUN flutter config --no-analytics --no-cli-animations && flutter precache --web
 WORKDIR /app
 COPY mobile/pubspec.yaml mobile/pubspec.lock ./
 RUN flutter pub get
