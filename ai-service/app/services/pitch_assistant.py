@@ -52,6 +52,16 @@ async def chat(req: ChatRequest, settings: Settings) -> ChatResponse:
                 )
                 r.raise_for_status()
                 return ChatResponse(reply=r.json()["choices"][0]["message"]["content"], provider="openai", model=settings.openai_model)
+            if provider == "openai_compatible":
+                base = settings.openai_compatible_base_url.rstrip("/")
+                key = settings.openai_compatible_api_key
+                r = await client.post(
+                    f"{base}/chat/completions",
+                    headers={"Authorization": f"Bearer {key}"} if key else {},
+                    json={"model": settings.openai_compatible_model, "messages": [{"role": "system", "content": system}, *msgs], "temperature": 0.6, "stream": False},
+                )
+                r.raise_for_status()
+                return ChatResponse(reply=r.json()["choices"][0]["message"]["content"], provider="openai_compatible", model=settings.openai_compatible_model)
             if provider == "gemini":
                 r = await client.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent",
@@ -78,6 +88,9 @@ async def chat(req: ChatRequest, settings: Settings) -> ChatResponse:
     except httpx.HTTPStatusError as e:
         code = "AI_RATE_LIMITED" if e.response.status_code == 429 else "AI_PROVIDER_ERROR"
         raise HTTPException(status_code=502, detail={"code": code, "message": "The AI provider returned an error. Please try again later."})
+    except httpx.RequestError:
+        # Connection refused / DNS failure, e.g. a self-hosted model server that is not running.
+        raise HTTPException(status_code=502, detail={"code": "AI_PROVIDER_ERROR", "message": "The AI provider could not be reached. Please try again later."})
     except (KeyError, IndexError, ValueError):
         raise HTTPException(status_code=502, detail={"code": "AI_PROVIDER_ERROR", "message": "Unexpected response from the AI provider."})
     raise HTTPException(status_code=503, detail={"code": "AI_PROVIDER_NOT_CONFIGURED", "message": "Unsupported provider"})

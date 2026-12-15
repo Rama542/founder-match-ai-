@@ -1,8 +1,12 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prisma } from '../src/services/prisma';
 import { api, discoverAll, ensureIndustries, founder, investor, matchPair } from './helpers';
 
 beforeAll(ensureIndustries);
+afterEach(() => vi.unstubAllGlobals());
+
+const aiResponse = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 // 1×1 PNG and a minimal PDF for upload tests.
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6300010000050001a5f645400000000049454e44ae426082', 'hex');
@@ -151,6 +155,50 @@ describe('AI endpoints', () => {
     const r = await api().post('/api/v1/ai/pitch-assistant').set(f.auth).send({ message: 'Review my pitch', includeStartupContext: true });
     expect(r.status).toBe(412);
     expect(r.body.error.code).toBe('CONSENT_REQUIRED');
+  });
+
+  it('returns the owned conversation ID after a first-message provider failure', async () => {
+    const f = await founder();
+    const other = await founder();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(aiResponse(502, {
+      detail: { code: 'AI_PROVIDER_ERROR', message: 'The provider failed' },
+    })));
+
+    const failed = await api().post('/api/v1/ai/pitch-assistant').set(f.auth).send({ message: 'Review my pitch' });
+    expect(failed.status).toBe(503);
+    const conversationId = failed.body.error.details.conversationId as string;
+    const conversation = await prisma.aiConversation.findUniqueOrThrow({ where: { id: conversationId }, include: { messages: true } });
+    expect(conversation.userId).toBe(f.id);
+    expect(conversation.messages.map((m) => m.content)).toEqual(['Review my pitch']);
+    await api().get(`/api/v1/ai/conversations/${conversationId}`).set(other.auth).expect(404);
+    await api().get(`/api/v1/ai/conversations/${conversationId}`).set(f.auth).expect(200);
+  });
+
+  it('keeps a saved answer when regeneration fails and replaces it only after provider success', async () => {
+    const f = await founder();
+    const provider = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(aiResponse(200, { reply: 'Original answer', provider: 'openai', model: 'test' }))
+      .mockResolvedValueOnce(aiResponse(502, { detail: { code: 'AI_PROVIDER_ERROR', message: 'The provider failed' } }))
+      .mockResolvedValueOnce(aiResponse(200, { reply: 'Replacement answer', provider: 'openai', model: 'test' }));
+    vi.stubGlobal('fetch', provider);
+
+    const sent = await api().post('/api/v1/ai/pitch-assistant').set(f.auth).send({ message: 'Review my pitch' }).expect(200);
+    const conversationId = sent.body.data.conversationId as string;
+    const oldReplyId = sent.body.data.reply.id as string;
+
+    await api().post(`/api/v1/ai/conversations/${conversationId}/regenerate`).set(f.auth).send({}).expect(503);
+    const afterFailure = await prisma.aiMessage.findMany({ where: { conversationId }, orderBy: { createdAt: 'asc' } });
+    expect(afterFailure.map((m) => m.id)).toContain(oldReplyId);
+    expect(afterFailure.filter((m) => m.role === 'assistant').map((m) => m.content)).toEqual(['Original answer']);
+    const failedPrompt = JSON.parse(String(provider.mock.calls[1]?.[1]?.body));
+    expect(failedPrompt.messages).toEqual([{ role: 'user', content: 'Review my pitch' }]);
+
+    await api().post(`/api/v1/ai/conversations/${conversationId}/regenerate`).set(f.auth).send({}).expect(200);
+    const afterSuccess = await prisma.aiMessage.findMany({ where: { conversationId }, orderBy: { createdAt: 'asc' } });
+    expect(afterSuccess.map((m) => m.id)).not.toContain(oldReplyId);
+    expect(afterSuccess.filter((m) => m.role === 'assistant').map((m) => m.content)).toEqual(['Replacement answer']);
+    const successfulPrompt = JSON.parse(String(provider.mock.calls[2]?.[1]?.body));
+    expect(successfulPrompt.messages).toEqual([{ role: 'user', content: 'Review my pitch' }]);
   });
 
   it('only the founder can request an assessment of their startup', async () => {

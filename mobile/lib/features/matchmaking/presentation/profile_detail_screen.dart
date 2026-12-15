@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/authentication/session_controller.dart';
 import '../../../core/design_system/tokens.dart';
 import '../../../core/design_system/typography.dart';
@@ -50,7 +51,7 @@ class _ProfileBody extends ConsumerWidget {
 
   Future<void> _open(BuildContext context, String url) async {
     if (!await launchUrl(
-          Uri.parse(url),
+          Uri.parse(AppConfig.resolveUrl(url)),
           mode: LaunchMode.externalApplication,
         ) &&
         context.mounted) {

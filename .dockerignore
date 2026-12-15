@@ -1,0 +1,17 @@
+.git
+.github
+graft
+.mysql-dev
+.pytest-verify
+**/.env
+**/.env.*
+**/node_modules
+**/.venv
+**/.dart_tool
+**/.flutter-plugins-dependencies
+**/build
+**/coverage
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/storage

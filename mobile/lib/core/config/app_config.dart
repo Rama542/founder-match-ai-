@@ -22,6 +22,11 @@ abstract final class AppConfig {
   static bool get isConfigured => _apiOverride.isNotEmpty || !kReleaseMode;
 
   static String get apiBaseUrl {
+    // A path such as `/api/v1` means "same origin as the web page", used when the web app and
+    // the API are served behind one reverse proxy (see mobile/nginx.web.conf.template).
+    if (_apiOverride.startsWith('/') && kIsWeb) {
+      return '${Uri.base.origin}$_apiOverride';
+    }
     if (_apiOverride.isNotEmpty) return _apiOverride;
     if (kReleaseMode) return '';
     if (kIsWeb) return 'http://localhost:3000/api/v1';
@@ -34,4 +39,9 @@ abstract final class AppConfig {
   /// Socket.IO origin derived from the API URL (same host, no /api/v1 suffix).
   static String get socketUrl =>
       apiBaseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '');
+
+  /// Media links from the API may be relative (`/media/...`) when the server has no fixed public
+  /// URL; they are resolved against the API origin. Absolute URLs are returned unchanged.
+  static String resolveUrl(String url) =>
+      url.startsWith('/') && !url.startsWith('//') ? '$socketUrl$url' : url;
 }

@@ -5,6 +5,9 @@
  *
  *   npm run db:seed          (refuses to run when NODE_ENV=production)
  *
+ * A public demo deployment can opt in with ALLOW_DEMO_SEED=true (records stay flagged isDemo).
+ * SEED_IF_EMPTY=true makes it a no-op once demo users exist, so container restarts keep data.
+ *
  * Demo accounts (development only):
  *   founder@demo.foundermatch.dev / $SEED_DEMO_PASSWORD (default DemoPass123)
  *   investor@demo.foundermatch.dev / same password
@@ -18,8 +21,8 @@ import bcrypt from 'bcryptjs';
 import { recomputeCompletion } from '../src/modules/profiles/profile.service';
 import { prisma } from '../src/services/prisma';
 
-if (process.env.NODE_ENV === 'production') {
-  console.error('Refusing to seed demo data in production.');
+if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
+  console.error('Refusing to seed demo data in production (set ALLOW_DEMO_SEED=true for a demo deployment).');
   process.exit(1);
 }
 const PASSWORD = process.env.SEED_DEMO_PASSWORD ?? 'DemoPass123';
@@ -147,6 +150,10 @@ async function assess(startupId: string): Promise<'ok' | 'skipped'> {
 }
 
 async function main() {
+  if (process.env.SEED_IF_EMPTY === 'true' && (await prisma.user.count({ where: { isDemo: true } })) > 0) {
+    console.log('Demo data already present; skipping seed.');
+    return;
+  }
   console.log('Seeding FICTIONAL demonstration data…');
   await prisma.user.deleteMany({ where: { isDemo: true } });
   for (const [slug, name] of INDUSTRIES) await prisma.industry.upsert({ where: { slug }, create: { slug, name }, update: { name } });

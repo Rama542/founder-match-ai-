@@ -12,6 +12,7 @@ firebase-service-account*.json
 # Node
 node_modules/
 dist/
+dist-seed/
 coverage/
 
 # Backend local storage

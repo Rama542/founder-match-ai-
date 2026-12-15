@@ -1,12 +1,12 @@
 # Implementation status
 
-Last updated: 2026-12-02. Legend:
+Last updated: 2026-12-09. Legend:
 - ✅ implemented and verified by an executed test or build.
 - 🟡 implemented, but not yet executed end-to-end (see the blocker).
 - ⛔ blocked by missing credentials or environment.
 - ⬜ not implemented.
 
-**Database:** the system MySQL80 user could not authenticate, so the project uses a private MySQL 8 instance on `127.0.0.1:3307` (data in git-ignored `.mysql-dev/`). Start it with `scripts/start-dev-db.ps1`. Migrations are applied, demo data is seeded and **all 37 backend integration tests pass**. The live 43-check e2e acceptance run passes, and every logged-in screen has been clicked through in headless Chrome (see `docs/TEST_REPORT.md`).
+**Database:** the system MySQL80 user could not authenticate, so the project uses a private MySQL 8 instance on `127.0.0.1:3307` (data in git-ignored `.mysql-dev/`). Start it with `scripts/start-dev-db.ps1`. Migrations are applied, demo data is seeded and **all 40 backend integration tests pass**. The live 43-check e2e acceptance run passes, and every logged-in screen has been clicked through in headless Chrome (see `docs/TEST_REPORT.md`).
 
 ## Phase 1 — Foundation
 - ✅ Monorepo, git, `.gitignore`, docker-compose, CI workflow (CI not yet run on GitHub)
@@ -37,7 +37,8 @@ Last updated: 2026-12-02. Legend:
 ## Phase 6 — AI
 - ✅ Rubric assessment engine (13 tests), evidence validator, internal auth (7 API tests)
 - ✅ ML pipeline mechanics (synthetic-data test; no real model, by design)
-- ✅ AI dashboard, history, investor recommendations end-to-end
+- ✅ AI dashboard, history, investor recommendations, and same-rubric category score changes end-to-end
+- ✅ Assistant retries preserve saved answers; unconfirmed sends return to editable draft state
 - ⛔ Pitch assistant answers — needs `ASSISTANT_PROVIDER` and a key; the "configuration required" path is verified
 
 ## Phase 7 — Community & search
@@ -47,9 +48,9 @@ Last updated: 2026-12-02. Legend:
 - ✅ Pipeline (Kanban and list), private notes, reminders, comparison
 
 ## Phase 9 — QA
-- ✅ Flutter: 54 tests pass; `flutter analyze` clean
+- ✅ Flutter: 62 tests pass; `flutter analyze` clean
 - ✅ AI service: 28 tests pass
-- ✅ Backend: 38 integration tests pass; live e2e acceptance 43/43
+- ✅ Backend: 40 integration tests pass; live e2e acceptance 43/43
 - ✅ UI walkthrough in headless Chrome: all founder and investor screens, chat, swipe/undo, phone layout, bad deep links
 - ⬜ Flutter `integration_test` on an emulator; no emulator session was run
 

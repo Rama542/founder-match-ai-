@@ -1,42 +1,72 @@
-# Local development stack. The Flutter app runs separately with the Flutter SDK.
-# Usage: docker compose up -d --build
+# Full stack in Docker: MySQL, AI service, API and the Flutter web app (nginx).
+#   docker compose up -d --build        then open http://localhost:8080
+# Demo logins (SEED_DEMO_DATA=true): founder@demo.foundermatch.dev / investor@demo.foundermatch.dev,
+# password DemoPass123. Change every *_change_me value before exposing this anywhere.
 services:
   mysql:
     image: mysql:8.0
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change_me_root}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_change_me}
       MYSQL_DATABASE: foundermatch
       MYSQL_USER: foundermatch
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-foundermatch_dev}
-    ports: ["3306:3306"]
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-foundermatch_change_me}
     volumes: [mysql_data:/var/lib/mysql]
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 5s
-      retries: 20
-
-  redis:
-    image: redis:7-alpine
-    ports: ["6379:6379"]
+      retries: 30
 
   ai-service:
     build: ./ai-service
-    env_file: ./ai-service/.env
-    ports: ["8000:8000"]
-
-  backend:
-    build: ./backend
-    env_file: ./backend/.env
     environment:
-      DATABASE_URL: mysql://foundermatch:${MYSQL_PASSWORD:-foundermatch_dev}@mysql:3306/foundermatch
+      INTERNAL_TOKEN: ${AI_SERVICE_TOKEN:-internal_token_change_me}
+      # Optional open-source model for the pitch assistant, e.g. with `--profile ollama`:
+      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-}
+      OPENAI_COMPATIBLE_BASE_URL: ${OPENAI_COMPATIBLE_BASE_URL:-}
+      OPENAI_COMPATIBLE_MODEL: ${OPENAI_COMPATIBLE_MODEL:-llama3.2:3b}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      retries: 12
+
+  api:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    environment:
+      DATABASE_URL: mysql://foundermatch:${MYSQL_PASSWORD:-foundermatch_change_me}@mysql:3306/foundermatch
       AI_SERVICE_URL: http://ai-service:8000
-      REDIS_URL: redis://redis:6379
-    ports: ["3000:3000"]
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-internal_token_change_me}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-jwt_secret_change_me_to_32_plus_characters}
+      FILE_SIGNING_SECRET: ${FILE_SIGNING_SECRET:-file_secret_change_me_to_32_plus_characters}
+      PUBLIC_BASE_URL: ""
+      APP_WEB_URL: ${APP_WEB_URL:-http://localhost:8080}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
     depends_on:
       mysql: { condition: service_healthy }
-      ai-service: { condition: service_started }
-    volumes: [backend_storage:/app/storage]
+      ai-service: { condition: service_healthy }
+    volumes: [api_storage:/app/storage]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/health"]
+      interval: 10s
+      retries: 30
+
+  web:
+    build: { context: ., dockerfile: mobile/Dockerfile.web }
+    environment:
+      PORT: "8080"
+      API_UPSTREAM: api:3000
+    ports: ["8080:8080"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  # Optional self-hosted open-source LLM:  docker compose --profile ollama up -d
+  # then: docker compose exec ollama ollama pull llama3.2:3b
+  # and set ASSISTANT_PROVIDER=ollama OPENAI_COMPATIBLE_BASE_URL=http://ollama:11434/v1
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [ollama]
+    volumes: [ollama_models:/root/.ollama]
 
 volumes:
   mysql_data:
-  backend_storage:
+  api_storage:
+  ollama_models:

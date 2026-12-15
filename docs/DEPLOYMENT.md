@@ -14,6 +14,14 @@ docker compose exec backend npx tsx prisma/seed.ts   # optional demo data (dev o
 ```
 Services: `mysql` (8.0), `redis` (reserved for scaling), `ai-service`, `backend` (runs `prisma migrate deploy` on start). The Flutter app runs separately.
 
+## Separate production services (Render)
+
+`render.yaml` describes four separate services: the public Flutter web app, public Node API, private AI service, and private MySQL with a persistent disk. The web container builds Flutter with the API URL supplied from the API service, and Nginx serves Flutter routes with an SPA fallback. The backend entrypoint constructs its internal database and AI URLs from Render's private service references, waits for MySQL migrations, then starts the API.
+
+To deploy, push this repository to GitHub, create a Render Blueprint from that repository, and sync the `render.yaml` Blueprint. The API and web public URLs are assigned by Render during service creation; check each service's dashboard for the live URLs. The AI service and database remain private. The MySQL persistent disk requires a paid Render plan. Configure `ASSISTANT_PROVIDER` and the matching provider API key on the AI service to enable hosted-model answers; the built-in assessment and matching endpoints do not require an external model key.
+
+The deployment has not been run from this checkout because Docker and hosting credentials are not available in the local environment.
+
 ## API base URL per platform
 | Target | URL |
 |---|---|

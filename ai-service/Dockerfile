@@ -7,4 +7,5 @@ COPY app ./app
 RUN useradd -m svc && mkdir -p models && chown svc models
 USER svc
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Hosts such as Render inject PORT; default 8000 for docker compose and Kubernetes.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

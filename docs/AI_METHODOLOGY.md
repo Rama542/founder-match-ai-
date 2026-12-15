@@ -33,6 +33,7 @@ FounderMatch has three AI components with different guarantees:
 - **Confidence:** HIGH requires 80%+ completeness **and** verified data. Otherwise it's MEDIUM (60%+ completeness) or LOW.
 - **Consistency checks:** `evidence_validator.py` flags contradictions (ARR vs 12×MRR, revenue with zero customers, runway inconsistent with funding, stage vs product maturity) as risk indicators without changing the score.
 - **Reproducibility:** the same input always yields the same output, and this is tested.
+- **History comparison:** the founder dashboard shows per-category score changes only against the nearest older completed assessment with the same nonempty rubric version, and only for categories with the same key and maximum score. Missing or incomparable history is not shown as a delta.
 - **Investor view:** if the founder keeps financials confidential, investors without a match see only the numeric category scores, not the rationale.
 
 **Stars:** 85–100 ★5 (Exceptional), 70–84 ★4 (Strong), 55–69 ★3 (Promising), 40–54 ★2 (Developing), below 40 ★1 (Early).

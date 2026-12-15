@@ -248,17 +248,24 @@ async function startupContext(uid: string) {
   ].join('\n');
 }
 
-async function runAssistant(uid: string, conversationId: string, includeContext: boolean) {
-  const history = await prisma.aiMessage.findMany({ where: { conversationId }, orderBy: { createdAt: 'desc' }, take: 20 });
+async function runAssistant(uid: string, conversationId: string, includeContext: boolean, replaceMessageId?: string) {
+  const history = await prisma.aiMessage.findMany({
+    where: { conversationId, ...(replaceMessageId ? { id: { not: replaceMessageId } } : {}) },
+    orderBy: { createdAt: 'desc' },
+    take: 20,
+  });
   const context = includeContext ? await startupContext(uid) : null;
   const r = await aiPost<{ reply: string; provider: string; model: string }>(
     '/internal/assistant/chat',
     { messages: history.reverse().map((m) => ({ role: m.role, content: m.content })), context },
     60_000,
   );
-  const msg = await prisma.aiMessage.create({ data: { conversationId, role: 'assistant', content: r.reply, provider: `${r.provider}:${r.model}` } });
-  await prisma.aiConversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
-  return msg;
+  return prisma.$transaction(async (tx) => {
+    if (replaceMessageId) await tx.aiMessage.delete({ where: { id: replaceMessageId } });
+    const msg = await tx.aiMessage.create({ data: { conversationId, role: 'assistant', content: r.reply, provider: `${r.provider}:${r.model}` } });
+    await tx.aiConversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
+    return msg;
+  });
 }
 
 aiRouter.post(
@@ -283,6 +290,10 @@ aiRouter.post(
       return ok(res, { conversationId: conv.id, userMessage: userMsg, reply });
     } catch (e) {
       // Keep the user's message so it can be retried; report the honest error.
+      if (e instanceof AppError) {
+        const details = e.details && typeof e.details === 'object' && !Array.isArray(e.details) ? e.details : {};
+        throw new AppError(e.status, e.code, e.message, { ...details, conversationId: conv.id });
+      }
       throw e;
     }
   }),
@@ -300,8 +311,7 @@ aiRouter.post(
     }
     const last = c.messages[c.messages.length - 1];
     if (!last) throw Errors.badRequest('Nothing to regenerate');
-    if (last.role === 'assistant') await prisma.aiMessage.delete({ where: { id: last.id } });
-    const reply = await runAssistant(uid, c.id, includeStartupContext);
+    const reply = await runAssistant(uid, c.id, includeStartupContext, last.role === 'assistant' ? last.id : undefined);
     return ok(res, { conversationId: c.id, reply });
   }),
 );

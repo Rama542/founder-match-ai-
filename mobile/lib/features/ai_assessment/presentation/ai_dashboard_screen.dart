@@ -42,6 +42,36 @@ final assessmentProvider = FutureProvider.autoDispose
       ),
     );
 
+Map<String, double> categoryScoreDeltas(
+  Assessment current,
+  List<Assessment> history,
+) {
+  if (!current.completed || current.rubricVersion.trim().isEmpty) {
+    return const {};
+  }
+
+  Assessment? previous;
+  for (final candidate in history) {
+    if (candidate.completed &&
+        candidate.rubricVersion == current.rubricVersion &&
+        candidate.createdAt.isBefore(current.createdAt) &&
+        (previous == null || candidate.createdAt.isAfter(previous.createdAt))) {
+      previous = candidate;
+    }
+  }
+  if (previous == null) return const {};
+
+  final oldCategories = {for (final c in previous.categories) c.key: c};
+  final deltas = <String, double>{};
+  for (final category in current.categories) {
+    final old = oldCategories[category.key];
+    if (old != null && old.maxScore == category.maxScore) {
+      deltas[category.key] = category.score - old.score;
+    }
+  }
+  return deltas;
+}
+
 class AIDashboardScreen extends ConsumerStatefulWidget {
   const AIDashboardScreen({super.key});
   @override
@@ -58,12 +88,11 @@ class _AIDashboardScreenState extends ConsumerState<AIDashboardScreen> {
       final r = await ref
           .read(apiClientProvider)
           .post<Json>('/ai/assessments', data: {'startupId': s.id});
+      if (!mounted) return;
       ref.invalidate(assessmentHistoryProvider(s.id));
       ref.invalidate(investorRecsProvider(s.id));
       setState(() => _selectedId = r['id'] as String);
-      if (mounted) {
-        AppSnackbar.show(context, 'Assessment complete', success: true);
-      }
+      AppSnackbar.show(context, 'Assessment complete', success: true);
     } catch (e) {
       if (mounted) AppSnackbar.error(context, e);
     } finally {
@@ -182,7 +211,10 @@ class _AIDashboardScreenState extends ConsumerState<AIDashboardScreen> {
                       ),
                     )
                   else ...[
-                    AssessmentBody(assessment: current),
+                    AssessmentBody(
+                      assessment: current,
+                      categoryDeltas: categoryScoreDeltas(current, list),
+                    ),
                     const SizedBox(height: 20),
                     if (list.length > 1) ...[
                       SectionHeader(
@@ -248,8 +280,13 @@ class AssessmentDetailScreen extends ConsumerWidget {
 
 /// Score card + categories + insights. Shared by the founder dashboard and investor view.
 class AssessmentBody extends StatelessWidget {
-  const AssessmentBody({super.key, required this.assessment});
+  const AssessmentBody({
+    super.key,
+    required this.assessment,
+    this.categoryDeltas = const {},
+  });
   final Assessment assessment;
+  final Map<String, double> categoryDeltas;
 
   @override
   Widget build(BuildContext context) {
@@ -310,6 +347,13 @@ class AssessmentBody extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Category breakdown', style: AppTypography.cardTitle),
+          if (categoryDeltas.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Compared with the nearest older completed assessment using this rubric.',
+              style: AppTypography.caption,
+            ),
+          ],
           const SizedBox(height: 14),
           for (final c in a.categories)
             Semantics(
@@ -341,6 +385,30 @@ class AssessmentBody extends StatelessWidget {
                               fontSize: 14,
                             ),
                           ),
+                          if (categoryDeltas[c.key] case final delta?) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              '${delta > 0
+                                  ? '+'
+                                  : delta < 0
+                                  ? '-'
+                                  : ''}${delta.abs() % 1 == 0 ? delta.abs().toInt() : delta.abs().toStringAsFixed(1)}',
+                              semanticsLabel:
+                                  '${delta > 0
+                                      ? 'up'
+                                      : delta < 0
+                                      ? 'down'
+                                      : 'no change'} ${delta.abs()} points since the previous assessment',
+                              style: AppTypography.caption.copyWith(
+                                color: delta > 0
+                                    ? AppColors.success
+                                    : delta < 0
+                                    ? AppColors.error
+                                    : AppColors.textSecondary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                           if (c.rationale != null)
                             const Icon(
                               Icons.chevron_right_rounded,

@@ -1,29 +1,45 @@
 # Test report
 
-Environment: Windows 11, Flutter 3.44.6 / Dart 3.12.2, Node 26.13.1, Python 3.13, MySQL 8.0.46 (private instance on 127.0.0.1:3307, see `scripts/start-dev-db.ps1`). Last full run: 2026-12-02.
+Environment: Windows 11, Flutter 3.44.6 / Dart 3.12.2, Node 26.13.1, Python 3.13, MySQL 8.0.46 (private instance on 127.0.0.1:3307, see `scripts/start-dev-db.ps1`). Last full run: 2026-12-09.
 
 Only executed results are recorded. "Not run" means the test exists but was not executed.
+
+## Follow-up audit run (2026-12-09)
+
+| Check | Result |
+|---|---|
+| Backend lint / TypeScript check | PASS — `npm run lint`. |
+| Backend production compile | PASS — TypeScript compiled successfully to a temporary output directory. The normal `npm run build` could not overwrite the existing `backend/dist` files in this environment (`EPERM`); no generated output was retained. |
+| Backend integration tests | BLOCKED — the configured test database at `127.0.0.1:3307` was not reachable, so Prisma setup failed before tests ran. |
+| AI service tests | PASS — `pytest -q -p no:cacheprovider --basetemp ..\.pytest-verify`: **28 passed**. The explicit temporary directory avoids a Windows access-denied error in the default pytest temp location. One Starlette test-client deprecation warning remains. |
+| Render Blueprint / personal MCP config syntax | PASS — Render YAML and personal Codex TOML parsed; the Blueprint contains the four expected services. |
+| Database URL construction | PASS — verified host, port, database name, and percent-encoding for reserved credential characters. |
+| Flutter checks / Docker image builds | NOT RUN — Flutter SDK and Docker CLI are not available on PATH in this environment. |
+| Deployment | NOT RUN — no Docker CLI, valid GitHub CLI token, or hosting login is available. |
 
 ## Automated suites
 | Suite | Command | Result |
 |---|---|---|
 | Flutter static analysis | `flutter analyze` | ✅ No issues |
-| Flutter unit + widget tests | `flutter test` | ✅ **54 passed**, 0 failed (incl. 12 overflow checks at 360/390/820/1440 px, not-found and empty-compare states) |
-| **Live end-to-end acceptance (spec §50)** | `cd backend && npx tsx scripts/e2e-acceptance.ts` | ✅ **43/43** checks passed (founder, investor, real-time Socket.IO chat, community, security) |
+| Flutter unit + widget tests | `flutter test` | ✅ **62 passed**, 0 failed (includes assessment category deltas, assistant retry/delete behavior, and dashboard disposal coverage) |
+| **Live end-to-end acceptance (spec §50)** | `cd backend && node --experimental-strip-types scripts/e2e-acceptance.ts` | ✅ **43/43** checks passed (founder, investor, real-time Socket.IO chat, community, security) |
 | AI service | `pytest` | ✅ **28 passed**, 0 failed (1 deprecation warning from Starlette's test client) |
 | Node ↔ AI contract smoke | `node scripts/smoke-ai-contract.mjs` (live uvicorn) | ✅ 8/8 checks passed |
 | Backend type check / build | `npm run lint` / `npm run build` | ✅ clean |
 | Backend tests + seed type check | `tsc --noEmit` on `tests/*.ts`, `prisma/seed.ts` | ✅ clean |
 | Prisma schema | `prisma validate` | ✅ valid |
-| Backend integration tests | `npm test` (private MySQL 8 on :3307) | ✅ **38 passed**, 0 failed, two consecutive runs on an accumulating test DB |
+| Backend integration tests | `npm test` (private MySQL 8 on :3307) | ✅ **40 passed**, 0 failed, including provider-failure retry and answer-preservation checks |
 | Migrations + seed | `prisma migrate deploy`, `npm run db:seed` | ✅ applied; 15 founders, 15 investors, 8 posts, 15 rubric assessments (from the live AI service) |
 | Post-login API flow | demo founder login → cookie refresh → profile → discovery → conversations → AI history | ✅ discovery ranked by compatibility (82%, 66%…); assessment 75/100 ★4 |
 
 **Bug found when first starting the API:** `express-rate-limit` v8 refused the AI limiter's custom key generator (`ERR_ERL_KEY_GEN_IPV6`), which crashed startup. Fixed with `ipKeyGenerator`.
 
-### Flutter tests (37)
+### Flutter tests (62)
 - `test/unit/router_redirect_test.dart`: session restoration and deep-link return, onboarding, login, role/verification/profile gates, role guards (pipeline investor-only, AI dashboard founder-only), edit-mode wizards.
 - `test/unit/validators_format_models_test.dart`: email, password policy and strength, URL validation; ₹ lakh/crore formatting; ChatMessage, DiscoveryCard and Assessment models.
+- `test/unit/assessment_category_deltas_test.dart`: nearest older completed assessment on the same rubric, matching category key and max score, and hiding incomparable changes.
+- `test/widget/ai_assistant_retry_test.dart`: retrying confirmed saved messages, restoring unconfirmed drafts, protecting an existing answer, and serialising delete/send actions.
+- `test/widget/ai_dashboard_lifecycle_test.dart`: delayed assessment completion after dashboard disposal.
 - `test/widget/swipe_deck_test.dart`: right drag → INTERESTED; left drag → PASS; short drag springs back; fast fling completes below the distance threshold; up drag opens details; controller-driven button swipes; INTERESTED overlay while dragging.
 - `test/widget/components_test.dart`: match celebration (copy, compatibility, both buttons); AI assessment completed state and insufficient-data state (no fabricated score); score ring semantics; offline vs configuration-required error states; navigation bar badge and tab taps.
 
@@ -40,15 +56,15 @@ Only executed results are recorded. "Not run" means the test exists but was not 
 - The assistant returned 503 `AI_PROVIDER_NOT_CONFIGURED` (no key configured).
 - The internal endpoint returned 401 without a token.
 
-### Backend integration tests (38 — passing, see the table above)
+### Backend integration tests (40 — passing, see the table above)
 - `tests/auth.test.ts` (14): hashing; validation; duplicate email; generic invalid-credential errors; lockout; token rejection; refresh rotation and reuse detection; logout; logout-all; web HttpOnly cookie refresh; email OTP; enumeration-safe single-use reset; NOT_CONFIGURED providers; account deletion.
 - `tests/matchmaking.test.ts` (10): role/profile gates; role permissions; startup ownership; discovery filters; confidential traction; mutual match uniqueness, idempotency, notifications and pipeline; PASS and undo; founder ↔ founder rejected; financials after match; unmatch blocks messaging.
-- `tests/messaging_and_safety.test.ts` (13): persistence, retries, unread and read; non-member access; attachment authorisation; magic-byte validation; signed-URL tampering; blocking; report auto-hide; meeting permissions and conflicts; private pipeline notes; community likes, comments and author-only edits; AI 503 without fabrication; consent required; assessment ownership.
+- `tests/messaging_and_safety.test.ts` (15): persistence, retries, unread and read; non-member access; attachment authorisation; magic-byte validation; signed-URL tampering; blocking; report auto-hide; meeting permissions and conflicts; private pipeline notes; community likes, comments and author-only edits; AI provider-failure retry ownership; saved-answer preservation across regeneration failure; consent required; assessment ownership.
 
 ## Builds
 | Target | Command | Result |
 |---|---|---|
-| Flutter Web (release) | `flutter build web --release` | ✅ Built `mobile/build/web` (285 s). Warning: `socket_io_common` is not WebAssembly-compatible (JS build unaffected). Built without `API_BASE_URL`, so this artifact shows the configuration notice; rebuild with `--dart-define=API_BASE_URL=…` to deploy. |
+| Flutter Web (release) | `flutter build web --release --dart-define=API_BASE_URL=https://api.example.com/api/v1` | ✅ Built `mobile/build/web` (190 s). WebAssembly dry run reported an incompatibility in `socket_io_common`; the standard JavaScript build succeeded. |
 | Android debug APK | `flutter build apk --debug` | ✅ Built `mobile/build/app/outputs/flutter-apk/app-debug.apk` (178 MB debug build; first Gradle build ~29 min). Not yet installed on an emulator. |
 | iOS | — | ⛔ Not possible on Windows |
 

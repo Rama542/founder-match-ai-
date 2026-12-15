@@ -1,0 +1,16 @@
+# Flutter web app served by nginx, which also reverse-proxies the API (see nginx.web.conf.template).
+# Build context: repository root.
+FROM ghcr.io/cirruslabs/flutter:stable AS build
+WORKDIR /app
+COPY mobile/pubspec.yaml mobile/pubspec.lock ./
+RUN flutter pub get
+COPY mobile/ ./
+# A path means "same origin as the page"; the build is not tied to any host name.
+ARG API_BASE_URL=/api/v1
+RUN flutter build web --release --dart-define=API_BASE_URL=${API_BASE_URL}
+
+FROM nginx:1.27-alpine
+ENV PORT=8080 API_UPSTREAM=api:3000
+COPY mobile/nginx.web.conf.template /etc/nginx/templates/default.conf.template
+COPY --from=build /app/build/web /usr/share/nginx/html
+EXPOSE 8080

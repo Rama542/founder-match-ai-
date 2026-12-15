@@ -1,0 +1,40 @@
+# Rendered by the nginx image at start-up (envsubst on ${PORT} and ${API_UPSTREAM} only).
+# Serves the Flutter web build and forwards API, Socket.IO and media requests to the private
+# API service, so the browser sees one origin: no CORS, and the HttpOnly refresh cookie works.
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen ${PORT};
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+    client_max_body_size 30m;
+
+    location ~ ^/(api/|socket\.io/|media/|docs|openapi\.json$|health$) {
+        proxy_pass http://${API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        # Pass the edge proxy's header through unchanged so the API (trust proxy = 1 hop)
+        # rate-limits by the real client address, not by this proxy.
+        proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_read_timeout 120s;
+    }
+
+    # The app shell must never be cached, or users keep an old build after a deploy.
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+    location = /flutter_service_worker.js {
+        add_header Cache-Control "no-cache";
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

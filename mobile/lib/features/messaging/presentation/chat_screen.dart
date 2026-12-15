@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/authentication/session_controller.dart';
 import '../../../core/design_system/tokens.dart';
 import '../../../core/design_system/typography.dart';
@@ -496,7 +497,7 @@ class _Bubble extends StatelessWidget {
                               )
                             : InkWell(
                                 onTap: () => launchUrl(
-                                  Uri.parse(a.url),
+                                  Uri.parse(AppConfig.resolveUrl(a.url)),
                                   mode: LaunchMode.externalApplication,
                                 ),
                                 child: Row(

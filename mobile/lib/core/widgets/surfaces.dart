@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../shared/models/models.dart';
+import '../config/app_config.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 
@@ -80,7 +81,7 @@ class AppNetworkImage extends StatelessWidget {
       image: true,
       label: semanticLabel,
       child: CachedNetworkImage(
-        imageUrl: url!,
+        imageUrl: AppConfig.resolveUrl(url!),
         fit: fit,
         fadeInDuration: AppDurations.fast,
         placeholder: (_, _) => Container(color: AppColors.lavender),

@@ -24,6 +24,8 @@ final aiConversationsProvider = FutureProvider.autoDispose<List<Json>>(
           .cast<Json>(),
 );
 
+enum _RetryMode { editMessage, regenerate }
+
 class AssistantScreen extends ConsumerStatefulWidget {
   const AssistantScreen({super.key});
   @override
@@ -32,12 +34,18 @@ class AssistantScreen extends ConsumerStatefulWidget {
 
 class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   final _input = TextEditingController();
+  final _inputFocus = FocusNode();
   final _scroll = ScrollController();
   String? _conversationId;
   final List<Json> _messages = [];
   bool _thinking = false;
+  bool _opening = false;
+  bool _deleting = false;
   bool _includeStartup = false;
   String? _error;
+  _RetryMode? _retryMode;
+
+  bool get _busy => _thinking || _opening || _deleting;
 
   static const _suggestions = [
     'Write a 30-second elevator pitch for my startup',
@@ -51,28 +59,43 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   @override
   void dispose() {
     _input.dispose();
+    _inputFocus.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
   Future<void> _open(String id) async {
-    final c = await ref
-        .read(apiClientProvider)
-        .get<Json>('/ai/conversations/$id');
-    setState(() {
-      _conversationId = id;
-      _messages
-        ..clear()
-        ..addAll((c['messages'] as List).cast<Json>());
-      _error = null;
-    });
+    if (_busy) return;
+    setState(() => _opening = true);
+    try {
+      final c = await ref
+          .read(apiClientProvider)
+          .get<Json>('/ai/conversations/$id');
+      if (!mounted || _thinking) return;
+      setState(() {
+        _conversationId = id;
+        _messages
+          ..clear()
+          ..addAll((c['messages'] as List).cast<Json>());
+        _error = null;
+        _retryMode = null;
+      });
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
   }
 
-  void _new() => setState(() {
+  void _new() {
+    if (_busy) return;
+    setState(_resetConversation);
+  }
+
+  void _resetConversation() {
     _conversationId = null;
     _messages.clear();
     _error = null;
-  });
+    _retryMode = null;
+  }
 
   Future<bool> _ensureConsent() async {
     final acc = ref.read(accountProvider)!;
@@ -96,16 +119,19 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
 
   Future<void> _send([String? text]) async {
     final msg = (text ?? _input.text).trim();
-    if (msg.isEmpty || _thinking) return;
+    if (msg.isEmpty || _busy) return;
+    final sourceConversationId = _conversationId;
+    final localMessageId = DateTime.now().toIso8601String();
     _input.clear();
     setState(() {
       _messages.add({
         'role': 'user',
         'content': msg,
-        'createdAt': DateTime.now().toIso8601String(),
+        'createdAt': localMessageId,
       });
       _thinking = true;
       _error = null;
+      _retryMode = null;
     });
     try {
       final r = await ref
@@ -114,59 +140,128 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
             '/ai/pitch-assistant',
             data: {
               'message': msg,
-              'conversationId': ?_conversationId,
+              'conversationId': ?sourceConversationId,
               'includeStartupContext': _includeStartup,
             },
           );
+      if (!mounted || _conversationId != sourceConversationId) return;
       setState(() {
         _conversationId = r['conversationId'] as String;
         _messages.add(r['reply'] as Json);
+        _retryMode = null;
       });
       ref.invalidate(aiConversationsProvider);
     } catch (e) {
-      setState(() => _error = ApiException.from(e).message);
+      if (!mounted || _conversationId != sourceConversationId) return;
+      final error = ApiException.from(e);
+      final details = error.details;
+      final conversationId = details is Map ? details['conversationId'] : null;
+      if (conversationId is String &&
+          conversationId.isNotEmpty &&
+          (sourceConversationId == null ||
+              conversationId == sourceConversationId)) {
+        _conversationId = conversationId;
+        _retryMode = _RetryMode.regenerate;
+        ref.invalidate(aiConversationsProvider);
+      } else {
+        _retryMode = _RetryMode.editMessage;
+        if (_input.text.isEmpty) _input.text = msg;
+        if (_messages.isNotEmpty &&
+            _messages.last['createdAt'] == localMessageId) {
+          _messages.removeLast();
+        }
+      }
+      setState(() => _error = error.message);
     } finally {
       if (mounted) setState(() => _thinking = false);
     }
   }
 
+  void _retry() {
+    if (_busy) return;
+    if (_retryMode == _RetryMode.regenerate && _conversationId != null) {
+      _regenerate();
+    } else {
+      setState(() {
+        _error = null;
+        _retryMode = null;
+      });
+      FocusScope.of(context).requestFocus(_inputFocus);
+    }
+  }
+
   Future<void> _regenerate() async {
-    if (_conversationId == null) return;
+    final sourceConversationId = _conversationId;
+    if (sourceConversationId == null || _busy) return;
     setState(() {
-      if (_messages.isNotEmpty && _messages.last['role'] == 'assistant') {
-        _messages.removeLast();
-      }
       _thinking = true;
       _error = null;
+      _retryMode = _RetryMode.regenerate;
     });
     try {
       final r = await ref
           .read(apiClientProvider)
           .post<Json>(
-            '/ai/conversations/$_conversationId/regenerate',
+            '/ai/conversations/$sourceConversationId/regenerate',
             data: {'includeStartupContext': _includeStartup},
           );
-      setState(() => _messages.add(r['reply'] as Json));
+      if (!mounted || _conversationId != sourceConversationId) return;
+      setState(() {
+        if (_messages.isNotEmpty && _messages.last['role'] == 'assistant') {
+          _messages[_messages.length - 1] = r['reply'] as Json;
+        } else {
+          _messages.add(r['reply'] as Json);
+        }
+        _retryMode = null;
+      });
     } catch (e) {
-      setState(() => _error = ApiException.from(e).message);
+      if (mounted && _conversationId == sourceConversationId) {
+        setState(() {
+          _error = ApiException.from(e).message;
+          _retryMode = _RetryMode.regenerate;
+        });
+      }
     } finally {
       if (mounted) setState(() => _thinking = false);
     }
   }
 
   Future<void> _clearAll() async {
+    if (_busy) return;
     if (!await AppDialog.confirm(
-      context,
-      title: 'Clear all conversations?',
-      message: 'Your assistant history will be permanently deleted.',
-      confirmLabel: 'Clear',
-      destructive: true,
-    )) {
+          context,
+          title: 'Clear all conversations?',
+          message: 'Your assistant history will be permanently deleted.',
+          confirmLabel: 'Clear',
+          destructive: true,
+        ) ||
+        _busy) {
       return;
     }
-    await ref.read(apiClientProvider).delete<dynamic>('/ai/conversations');
-    ref.invalidate(aiConversationsProvider);
-    _new();
+    setState(() => _deleting = true);
+    try {
+      await ref.read(apiClientProvider).delete<dynamic>('/ai/conversations');
+      if (!mounted) return;
+      ref.invalidate(aiConversationsProvider);
+      setState(_resetConversation);
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
+  Future<void> _deleteConversation(String id) async {
+    if (_busy) return;
+    setState(() => _deleting = true);
+    try {
+      await ref
+          .read(apiClientProvider)
+          .delete<dynamic>('/ai/conversations/$id');
+      if (!mounted) return;
+      ref.invalidate(aiConversationsProvider);
+      if (_conversationId == id) setState(_resetConversation);
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
   }
 
   @override
@@ -174,9 +269,11 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     final status = ref.watch(aiStatusProvider);
     final history = _HistoryList(
       selected: _conversationId,
+      busy: _busy,
       onOpen: _open,
       onNew: _new,
       onClear: _clearAll,
+      onDelete: _deleteConversation,
     );
     return Scaffold(
       backgroundColor: Colors.white,
@@ -187,14 +284,14 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
           IconButton(
             tooltip: 'New conversation',
             icon: const Icon(Icons.add_comment_outlined),
-            onPressed: _new,
+            onPressed: _busy ? null : _new,
           ),
           if (!context.isExpanded)
             Builder(
               builder: (c) => IconButton(
                 tooltip: 'Conversation history',
                 icon: const Icon(Icons.history_rounded),
-                onPressed: () => Scaffold.of(c).openEndDrawer(),
+                onPressed: _busy ? null : () => Scaffold.of(c).openEndDrawer(),
               ),
             ),
         ],
@@ -240,7 +337,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     return Column(
       children: [
         Expanded(
-          child: _messages.isEmpty
+          child: _messages.isEmpty && _error == null
               ? ListView(
                   padding: const EdgeInsets.all(24),
                   children: [
@@ -267,7 +364,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                         for (final s in _suggestions)
                           ActionChip(
                             label: Text(s),
-                            onPressed: () => _send(s),
+                            onPressed: _busy ? null : () => _send(s),
                             backgroundColor: AppColors.lavender,
                             side: BorderSide.none,
                           ),
@@ -287,7 +384,10 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                     if (_error != null && i == 0) {
                       return _ErrorBubble(
                         message: _error!,
-                        onRetry: _regenerate,
+                        actionLabel: _retryMode == _RetryMode.regenerate
+                            ? 'Retry'
+                            : 'Edit message',
+                        onRetry: _busy ? null : _retry,
                       );
                     }
                     final offset = _error != null ? 1 : 0;
@@ -302,7 +402,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                     return _AiBubble(
                       m: m,
                       isLast: idx == _messages.length - 1,
-                      onRegenerate: _regenerate,
+                      onRegenerate: _busy ? null : _regenerate,
                     );
                   },
                 ),
@@ -322,10 +422,14 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                     children: [
                       Switch(
                         value: _includeStartup,
-                        onChanged: (v) async {
-                          if (v && !await _ensureConsent()) return;
-                          setState(() => _includeStartup = v);
-                        },
+                        onChanged: _busy
+                            ? null
+                            : (v) async {
+                                if (v && !await _ensureConsent()) return;
+                                if (mounted) {
+                                  setState(() => _includeStartup = v);
+                                }
+                              },
                       ),
                       Expanded(
                         child: Text(
@@ -342,6 +446,8 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                     Expanded(
                       child: TextField(
                         controller: _input,
+                        focusNode: _inputFocus,
+                        enabled: !_busy,
                         minLines: 1,
                         maxLines: 5,
                         maxLength: 4000,
@@ -362,7 +468,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                       ),
                       child: IconButton(
                         tooltip: 'Send',
-                        onPressed: _thinking ? null : _send,
+                        onPressed: _busy ? null : _send,
                         icon: const Icon(
                           Icons.arrow_upward_rounded,
                           color: Colors.white,
@@ -388,7 +494,7 @@ class _AiBubble extends StatelessWidget {
   });
   final Json m;
   final bool isLast;
-  final VoidCallback onRegenerate;
+  final VoidCallback? onRegenerate;
 
   @override
   Widget build(BuildContext context) {
@@ -521,9 +627,14 @@ class _ThinkingBubble extends StatelessWidget {
 }
 
 class _ErrorBubble extends StatelessWidget {
-  const _ErrorBubble({required this.message, required this.onRetry});
+  const _ErrorBubble({
+    required this.message,
+    required this.actionLabel,
+    required this.onRetry,
+  });
   final String message;
-  final VoidCallback onRetry;
+  final String actionLabel;
+  final VoidCallback? onRetry;
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.symmetric(vertical: 6),
@@ -542,7 +653,7 @@ class _ErrorBubble extends StatelessWidget {
             style: AppTypography.secondary.copyWith(color: AppColors.error),
           ),
         ),
-        TextButton(onPressed: onRetry, child: const Text('Retry')),
+        TextButton(onPressed: onRetry, child: Text(actionLabel)),
       ],
     ),
   );
@@ -551,13 +662,17 @@ class _ErrorBubble extends StatelessWidget {
 class _HistoryList extends ConsumerWidget {
   const _HistoryList({
     required this.selected,
+    required this.busy,
     required this.onOpen,
     required this.onNew,
     required this.onClear,
+    required this.onDelete,
   });
   final String? selected;
+  final bool busy;
   final ValueChanged<String> onOpen;
   final VoidCallback onNew, onClear;
+  final Future<void> Function(String) onDelete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -567,7 +682,7 @@ class _HistoryList extends ConsumerWidget {
         ListTile(
           leading: const Icon(Icons.add_rounded, color: AppColors.primary),
           title: const Text('New conversation'),
-          onTap: onNew,
+          onTap: busy ? null : onNew,
         ),
         const Divider(),
         Expanded(
@@ -597,25 +712,23 @@ class _HistoryList extends ConsumerWidget {
                               ).toLocal(),
                             ),
                           ),
-                          onTap: () {
-                            onOpen(c['id'] as String);
-                            if (Scaffold.maybeOf(context)?.isEndDrawerOpen ??
-                                false) {
-                              Navigator.pop(context);
-                            }
-                          },
+                          onTap: busy
+                              ? null
+                              : () {
+                                  onOpen(c['id'] as String);
+                                  if (Scaffold.maybeOf(
+                                        context,
+                                      )?.isEndDrawerOpen ??
+                                      false) {
+                                    Navigator.pop(context);
+                                  }
+                                },
                           trailing: IconButton(
                             tooltip: 'Delete conversation',
                             icon: const Icon(Icons.delete_outline_rounded),
-                            onPressed: () async {
-                              await ref
-                                  .read(apiClientProvider)
-                                  .delete<dynamic>(
-                                    '/ai/conversations/${c['id']}',
-                                  );
-                              ref.invalidate(aiConversationsProvider);
-                              if (c['id'] == selected) onNew();
-                            },
+                            onPressed: busy
+                                ? null
+                                : () => onDelete(c['id'] as String),
                           ),
                         ),
                     ],
@@ -625,7 +738,7 @@ class _HistoryList extends ConsumerWidget {
           ),
         ),
         TextButton.icon(
-          onPressed: onClear,
+          onPressed: busy ? null : onClear,
           icon: const Icon(Icons.delete_sweep_outlined),
           label: const Text('Clear all'),
           style: TextButton.styleFrom(foregroundColor: AppColors.error),

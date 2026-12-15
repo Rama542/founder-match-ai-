@@ -1,0 +1,24 @@
+# Deploy:  kubectl apply -k infrastructure/k8s     (after creating the secret, see README.md)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: foundermatch
+resources:
+  - namespace.yaml
+  - mysql.yaml
+  - ai-service.yaml
+  - api.yaml
+  - web.yaml
+  - ingress.yaml
+images:
+  - name: founder-match-mysql
+    newName: ghcr.io/rama542/founder-match-mysql
+    newTag: latest
+  - name: founder-match-ai
+    newName: ghcr.io/rama542/founder-match-ai
+    newTag: latest
+  - name: founder-match-api
+    newName: ghcr.io/rama542/founder-match-api
+    newTag: latest
+  - name: founder-match-web
+    newName: ghcr.io/rama542/founder-match-web
+    newTag: latest

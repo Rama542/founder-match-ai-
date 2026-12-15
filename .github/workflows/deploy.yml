@@ -1,0 +1,87 @@
+name: Docker + Kubernetes
+
+# Builds the four production images, deploys them to a throw-away Kubernetes cluster (kind)
+# with the manifests in infrastructure/k8s, and smoke-tests the running stack through the
+# public web origin. On main, the tested images are published to GitHub Container Registry.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  k8s:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      REGISTRY: ghcr.io/${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build images
+        run: |
+          docker build -t founder-match-mysql:ci infrastructure/mysql
+          docker build -t founder-match-ai:ci ai-service
+          docker build -t founder-match-api:ci -f backend/Dockerfile .
+          docker build -t founder-match-web:ci -f mobile/Dockerfile.web .
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with: { cluster_name: foundermatch }
+
+      - name: Deploy manifests
+        run: |
+          for i in mysql ai api web; do kind load docker-image founder-match-$i:ci --name foundermatch; done
+          mkdir -p .ci-overlay
+          cat > .ci-overlay/kustomization.yaml <<EOF
+          apiVersion: kustomize.config.k8s.io/v1beta1
+          kind: Kustomization
+          resources: [../infrastructure/k8s]
+          images:
+            - { name: ghcr.io/rama542/founder-match-mysql, newName: founder-match-mysql, newTag: ci }
+            - { name: ghcr.io/rama542/founder-match-ai, newName: founder-match-ai, newTag: ci }
+            - { name: ghcr.io/rama542/founder-match-api, newName: founder-match-api, newTag: ci }
+            - { name: ghcr.io/rama542/founder-match-web, newName: founder-match-web, newTag: ci }
+          EOF
+          kubectl create namespace foundermatch
+          kubectl -n foundermatch create secret generic foundermatch-secrets \
+            --from-literal=MYSQL_PASSWORD="$(openssl rand -hex 16)" \
+            --from-literal=MYSQL_ROOT_PASSWORD="$(openssl rand -hex 16)" \
+            --from-literal=AI_SERVICE_TOKEN="$(openssl rand -hex 24)" \
+            --from-literal=JWT_ACCESS_SECRET="$(openssl rand -hex 32)" \
+            --from-literal=FILE_SIGNING_SECRET="$(openssl rand -hex 32)"
+          kubectl apply -k .ci-overlay
+          kubectl -n foundermatch rollout status statefulset/mysql --timeout=300s
+          kubectl -n foundermatch rollout status deploy/ai-service --timeout=300s
+          kubectl -n foundermatch rollout status deploy/api --timeout=600s
+          kubectl -n foundermatch rollout status deploy/web --timeout=300s
+
+      - name: Smoke-test through the web origin
+        run: |
+          kubectl -n foundermatch port-forward svc/web 8080:80 >/tmp/pf.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/index.html >/dev/null && break; sleep 2; done
+          cd backend && npm ci --no-audit --no-fund
+          node scripts/smoke-deployment.mjs http://127.0.0.1:8080
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl -n foundermatch get pods -o wide
+          kubectl -n foundermatch describe pods | tail -n 80
+          for d in statefulset/mysql deploy/ai-service deploy/api deploy/web; do echo "== $d"; kubectl -n foundermatch logs $d --tail=80 || true; done
+
+      - name: Publish images to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          owner=$(echo "$REGISTRY" | tr '[:upper:]' '[:lower:]')
+          for i in mysql ai api web; do
+            for tag in latest ${{ github.sha }}; do
+              docker tag founder-match-$i:ci $owner/founder-match-$i:$tag
+              docker push $owner/founder-match-$i:$tag
+            done
+          done
