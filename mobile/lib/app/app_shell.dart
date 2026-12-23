@@ -293,6 +293,13 @@ class _Sidebar extends ConsumerWidget {
               false,
               () => context.push('/ai/dashboard'),
             ),
+          if (a?.role == UserRole.founder)
+            item(
+              Icons.record_voice_over_outlined,
+              'AI Interview',
+              false,
+              () => context.push('/ai/interview'),
+            ),
           item(
             Icons.forum_outlined,
             'Pitch Assistant',

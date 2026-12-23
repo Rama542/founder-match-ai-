@@ -7,6 +7,7 @@ import '../core/responsive/responsive.dart';
 import '../core/widgets/feedback.dart';
 import '../features/ai_assessment/presentation/ai_dashboard_screen.dart';
 import '../features/ai_assistant/presentation/assistant_screen.dart';
+import '../features/ai_interview/presentation/interview_screens.dart';
 import '../features/authentication/presentation/login_screen.dart';
 import '../features/authentication/presentation/password_reset_screens.dart';
 import '../features/authentication/presentation/register_screen.dart';
@@ -89,7 +90,10 @@ String? sessionRedirect(SessionState s, Uri uri) {
       a.role != UserRole.investor) {
     return '/discover';
   }
-  if (path == '/ai/dashboard' && a.role != UserRole.founder) return '/discover';
+  if ((path == '/ai/dashboard' || path.startsWith('/ai/interview')) &&
+      a.role != UserRole.founder) {
+    return '/discover';
+  }
   if (path == '/splash' || _publicRoutes.contains(path) || path == '/role') {
     if (path.startsWith('/legal')) return null;
     final from = uri.queryParameters['from'];
@@ -231,6 +235,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/ai/dashboard',
         builder: (_, _) => const AIDashboardScreen(),
+      ),
+      GoRoute(
+        path: '/ai/interview',
+        builder: (_, _) => const InterviewHomeScreen(),
+      ),
+      GoRoute(
+        path: '/ai/interview/:id',
+        builder: (_, s) => InterviewScreen(id: s.pathParameters['id']!),
       ),
       GoRoute(
         path: '/ai/assistant',

@@ -15,7 +15,8 @@ RUN flutter pub get
 COPY mobile/ ./
 # A path means "same origin as the page"; the build is not tied to any host name.
 ARG API_BASE_URL=/api/v1
-RUN flutter build web --release --dart-define=API_BASE_URL=${API_BASE_URL}
+# Serve CanvasKit from this image instead of gstatic.com, so the site works without that CDN.
+RUN flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=${API_BASE_URL}
 
 FROM nginx:1.27-alpine
 ENV PORT=8080 API_UPSTREAM=api:3000

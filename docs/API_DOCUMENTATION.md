@@ -28,6 +28,7 @@
 | Search | `/search`, `/search/suggestions`, `/search/history` |
 | Safety | `/blocks`, `/reports`, `/verification` |
 | AI | `/ai/assessments`, `/ai/assessments/:id`, `/ai/startups/:id/history`, `/ai/startups/:id/investor-recommendations`, `/ai/status`, `/ai/pitch-assistant`, `/ai/conversations` (list/get/delete/regenerate) |
+| AI founder interview (FOUNDER role) | `POST /interviews` (start or resume), `GET /interviews`, `GET/DELETE /interviews/:id`, `POST /interviews/:id/answer` (`{answer}` or `{skip: true}`), `POST /interviews/:id/apply` (`{topics}` → copies answers into startup profile fields) |
 | Admin (ADMIN role) | stats, users, user status, reports, verification review, audit logs |
 | System | `GET /health`, `GET /api/v1/health` |
 
@@ -44,4 +45,4 @@ Connect to the API origin with `auth: { token: <accessJWT> }`.
 Every event is authorised server-side (membership, active match, not blocked).
 
 ## AI service (internal only)
-`POST /internal/assessments`, `POST /internal/compatibility/batch`, `POST /internal/assistant/chat` (each requires `x-internal-token`), and `GET /health`. FastAPI docs are served at `http://localhost:8000/docs` in development.
+`POST /internal/assessments`, `POST /internal/compatibility/batch`, `POST /internal/assistant/chat`, `POST /internal/interview/next`, `POST /internal/interview/report` (each requires `x-internal-token`), and `GET /health`. FastAPI docs are served at `http://localhost:8000/docs` in development.

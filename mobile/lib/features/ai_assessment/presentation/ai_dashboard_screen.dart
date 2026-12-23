@@ -108,6 +108,11 @@ class _AIDashboardScreenState extends ConsumerState<AIDashboardScreen> {
         title: const Text('AI Intelligence'),
         actions: [
           IconButton(
+            tooltip: 'AI interview',
+            icon: const Icon(Icons.record_voice_over_outlined),
+            onPressed: () => context.push('/ai/interview'),
+          ),
+          IconButton(
             tooltip: 'Pitch assistant',
             icon: const Icon(Icons.forum_outlined),
             onPressed: () => context.push('/ai/assistant'),

@@ -65,7 +65,15 @@ FounderMatch has three AI components with different guarantees:
 - Rate limit: 60 requests per hour per user. The provider timeout is 45 s, and errors map to clear codes.
 - Streaming is not implemented; the app shows a thinking indicator.
 
-## 4. Optional outcome-modelling pipeline
+## 4. Founder interview (structured-interviewer-1.0)
+- Nine topics in the order an early-stage investor asks them: problem, target customer, solution, market size, traction, business model, competition, team, fundraising (`ai-service/app/services/interview_engine.py`).
+- Each answer is scored 0–10 on observable signals only: depth (word count), concrete numbers (amounts, %, counts), named customers/competitors/people or worked examples, and relevance to the question. Topics where numbers or names are expected weigh them.
+- An answer below 6/10 gets **one** targeted follow-up (missing numbers → ask for them; missing names → ask which companies or people), then the interview moves on. Skipped topics score 0 and get no follow-up.
+- The report gives an overall 0–100 clarity score (Investor-ready ≥ 80, Solid ≥ 60, Needs sharpening ≥ 40, Early draft), per-topic feedback, strengths and improvements. It is deterministic: the same answers always give the same report, with no external model or key.
+- It measures how clearly and specifically the founder communicates, **not** the quality or prospects of the business; the rubric assessment (section 1) is separate. Founders can copy answers into their startup profile and then run that assessment.
+- Interviews are private to the founder.
+
+## 5. Optional outcome-modelling pipeline
 `ai-service/app/ml/`: preprocessing (imputation with missing-indicators, one-hot encoding, scaling), a temporal train/test split (no look-ahead), 5-fold CV of logistic regression vs random forest, probability calibration (sigmoid or isotonic), evaluation (ROC-AUC, average precision, Brier score, calibration curve) and a versioned model registry.
 - The outcome must be defined before training (e.g. `survived_3y`). Feature values must predate the outcome window.
 - Sensitive attributes (gender, age, ethnicity, religion, caste, nationality, name, photo…) make training fail.

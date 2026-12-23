@@ -18,7 +18,7 @@ from app.schemas.models import (
     CompatibilityBatchRequest,
     CompatibilityBatchResponse,
 )
-from app.services import assessment_engine, evidence_validator, matchmaking_engine, pitch_assistant
+from app.services import assessment_engine, evidence_validator, interview_engine, matchmaking_engine, pitch_assistant
 
 app = FastAPI(title="FounderMatch AI Service", version="1.0.0", docs_url="/docs")
 
@@ -53,3 +53,16 @@ def compatibility_batch(req: CompatibilityBatchRequest) -> CompatibilityBatchRes
 @app.post("/internal/assistant/chat", response_model=ChatResponse, dependencies=[Depends(require_internal)])
 async def assistant_chat(req: ChatRequest, settings: Settings = Depends(get_settings)) -> ChatResponse:
     return await pitch_assistant.chat(req, settings)
+
+
+@app.post("/internal/interview/next", response_model=interview_engine.NextResponse, dependencies=[Depends(require_internal)])
+def interview_next(state: interview_engine.InterviewState) -> interview_engine.NextResponse:
+    try:
+        return interview_engine.next_question(state)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_INTERVIEW_STATE", "message": str(e)})
+
+
+@app.post("/internal/interview/report", response_model=interview_engine.InterviewReport, dependencies=[Depends(require_internal)])
+def interview_report(state: interview_engine.InterviewState) -> interview_engine.InterviewReport:
+    return interview_engine.build_report(state)

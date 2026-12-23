@@ -20,3 +20,13 @@ export const aiLimiter = rateLimit({
   handler,
   skip,
 });
+/** Founder interview answers: the interviewer runs locally (no paid provider), so allow several interviews an hour. */
+export const interviewLimiter = rateLimit({
+  windowMs: 60 * 60_000,
+  limit: 200,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req: any) => req.user?.id ?? ipKeyGenerator(req.ip ?? ''),
+  handler,
+  skip,
+});

@@ -194,50 +194,51 @@ model User {
   updatedAt           DateTime      @updatedAt
   deletedAt           DateTime?
 
-  sessions            UserSession[]
-  externalAccounts    ExternalAuthAccount[]
-  emailVerifications  EmailVerification[]
-  passwordResets      PasswordResetToken[]
-  founderProfile      FounderProfile?
-  investorProfile     InvestorProfile?
-  mentorProfile       MentorProfile?
-  startups            Startup[]              @relation("StartupOwner")
-  startupMemberships  StartupMember[]
-  discoveryPreference DiscoveryPreference?
-  swipesMade          Swipe[]                @relation("SwipeActor")
-  swipesReceived      Swipe[]                @relation("SwipeTarget")
-  matchesA            Match[]                @relation("MatchUserA")
-  matchesB            Match[]                @relation("MatchUserB")
-  requestsSent        ConnectionRequest[]    @relation("RequestFrom")
-  requestsReceived    ConnectionRequest[]    @relation("RequestTo")
-  shortlists          Shortlist[]            @relation("ShortlistOwner")
-  shortlistedBy       Shortlist[]            @relation("ShortlistTarget")
+  sessions             UserSession[]
+  externalAccounts     ExternalAuthAccount[]
+  emailVerifications   EmailVerification[]
+  passwordResets       PasswordResetToken[]
+  founderProfile       FounderProfile?
+  investorProfile      InvestorProfile?
+  mentorProfile        MentorProfile?
+  startups             Startup[]               @relation("StartupOwner")
+  startupMemberships   StartupMember[]
+  discoveryPreference  DiscoveryPreference?
+  swipesMade           Swipe[]                 @relation("SwipeActor")
+  swipesReceived       Swipe[]                 @relation("SwipeTarget")
+  matchesA             Match[]                 @relation("MatchUserA")
+  matchesB             Match[]                 @relation("MatchUserB")
+  requestsSent         ConnectionRequest[]     @relation("RequestFrom")
+  requestsReceived     ConnectionRequest[]     @relation("RequestTo")
+  shortlists           Shortlist[]             @relation("ShortlistOwner")
+  shortlistedBy        Shortlist[]             @relation("ShortlistTarget")
   assessmentsRequested AiAssessment[]
-  aiConversations     AiConversation[]
-  recommendations     RecommendationHistory[] @relation("RecUser")
-  conversationMembers ConversationMember[]
-  messages            Message[]
-  posts               Post[]
-  comments            Comment[]
-  postLikes           PostLike[]
-  following           Follow[]               @relation("Follower")
-  followers           Follow[]               @relation("Following")
-  bookmarks           Bookmark[]
-  pollVotes           PollVote[]
-  meetingsOrganized   Meeting[]              @relation("MeetingOrganizer")
-  meetingsInvited     Meeting[]              @relation("MeetingInvitee")
-  notifications       Notification[]
-  deviceTokens        DeviceToken[]
-  notificationPrefs   NotificationPreference?
-  pipelines           InvestmentPipeline[]
-  pipelineNotes       PipelineNote[]
-  verificationRequests VerificationRequest[] @relation("VerificationRequester")
-  blocking            BlockedUser[]          @relation("Blocker")
-  blockedBy           BlockedUser[]          @relation("Blocked")
-  reports             Report[]
-  uploads             Upload[]
-  searchHistory       SearchHistory[]
-  auditLogs           AuditLog[]
+  aiConversations      AiConversation[]
+  interviews           FounderInterview[]
+  recommendations      RecommendationHistory[] @relation("RecUser")
+  conversationMembers  ConversationMember[]
+  messages             Message[]
+  posts                Post[]
+  comments             Comment[]
+  postLikes            PostLike[]
+  following            Follow[]                @relation("Follower")
+  followers            Follow[]                @relation("Following")
+  bookmarks            Bookmark[]
+  pollVotes            PollVote[]
+  meetingsOrganized    Meeting[]               @relation("MeetingOrganizer")
+  meetingsInvited      Meeting[]               @relation("MeetingInvitee")
+  notifications        Notification[]
+  deviceTokens         DeviceToken[]
+  notificationPrefs    NotificationPreference?
+  pipelines            InvestmentPipeline[]
+  pipelineNotes        PipelineNote[]
+  verificationRequests VerificationRequest[]   @relation("VerificationRequester")
+  blocking             BlockedUser[]           @relation("Blocker")
+  blockedBy            BlockedUser[]           @relation("Blocked")
+  reports              Report[]
+  uploads              Upload[]
+  searchHistory        SearchHistory[]
+  auditLogs            AuditLog[]
 
   @@index([role, status, discoverable])
   @@index([lastActiveAt])
@@ -390,43 +391,43 @@ model DiscoveryPreference {
 // ───────────────────────── Startups ─────────────────────────
 
 model Startup {
-  id                   String             @id @default(cuid())
+  id                   String               @id @default(cuid())
   ownerId              String
-  name                 String             @db.VarChar(120)
-  logoUrl              String?            @db.VarChar(512)
-  coverUrl             String?            @db.VarChar(512)
-  website              String?            @db.VarChar(255)
-  tagline              String?            @db.VarChar(200)
-  description          String?            @db.Text
+  name                 String               @db.VarChar(120)
+  logoUrl              String?              @db.VarChar(512)
+  coverUrl             String?              @db.VarChar(512)
+  website              String?              @db.VarChar(255)
+  tagline              String?              @db.VarChar(200)
+  description          String?              @db.Text
   foundedAt            DateTime?
-  headquarters         String?            @db.VarChar(120)
+  headquarters         String?              @db.VarChar(120)
   teamSize             Int?
-  problem              String?            @db.Text
-  solution             String?            @db.Text
-  targetMarket         String?            @db.Text
-  targetCustomers      String?            @db.Text
-  usp                  String?            @db.Text
-  competitors          String?            @db.Text
-  businessModel        String?            @db.Text
-  revenueModel         String?            @db.Text
+  problem              String?              @db.Text
+  solution             String?              @db.Text
+  targetMarket         String?              @db.Text
+  targetCustomers      String?              @db.Text
+  usp                  String?              @db.Text
+  competitors          String?              @db.Text
+  businessModel        String?              @db.Text
+  revenueModel         String?              @db.Text
   stage                FundingStage?
-  fundingRequired      Decimal?           @db.Decimal(18, 2)
-  fundingRaised        Decimal?           @db.Decimal(18, 2)
-  currency             String             @default("INR") @db.VarChar(3)
+  fundingRequired      Decimal?             @db.Decimal(18, 2)
+  fundingRaised        Decimal?             @db.Decimal(18, 2)
+  currency             String               @default("INR") @db.VarChar(3)
   productStatus        ProductStatus?
-  demoVideoUrl         String?            @db.VarChar(512)
-  founderIntro         String?            @db.Text
-  status               StartupStatus      @default(DRAFT)
-  verificationStatus   VerificationStatus @default(UNVERIFIED)
-  financialsVisibility Visibility         @default(MATCHES_ONLY)
-  pitchDeckVisibility  Visibility         @default(MATCHES_ONLY)
-  wizardStep           Int                @default(1)
-  completion           Int                @default(0)
+  demoVideoUrl         String?              @db.VarChar(512)
+  founderIntro         String?              @db.Text
+  status               StartupStatus        @default(DRAFT)
+  verificationStatus   VerificationStatus   @default(UNVERIFIED)
+  financialsVisibility Visibility           @default(MATCHES_ONLY)
+  pitchDeckVisibility  Visibility           @default(MATCHES_ONLY)
+  wizardStep           Int                  @default(1)
+  completion           Int                  @default(0)
   latestScore          Int?
-  isDemo               Boolean            @default(false)
-  createdAt            DateTime           @default(now())
-  updatedAt            DateTime           @updatedAt
-  owner                User               @relation("StartupOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  isDemo               Boolean              @default(false)
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  owner                User                 @relation("StartupOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   industries           StartupIndustry[]
   members              StartupMember[]
   metrics              StartupMetrics[]
@@ -500,16 +501,16 @@ model StartupDocument {
 }
 
 model Upload {
-  id           String            @id @default(cuid())
+  id           String              @id @default(cuid())
   ownerId      String
-  storageKey   String            @unique @db.VarChar(255)
-  originalName String            @db.VarChar(255)
-  mimeType     String            @db.VarChar(100)
+  storageKey   String              @unique @db.VarChar(255)
+  originalName String              @db.VarChar(255)
+  mimeType     String              @db.VarChar(100)
   sizeBytes    Int
   visibility   FileVisibility
-  purpose      String            @db.VarChar(40)
-  createdAt    DateTime          @default(now())
-  owner        User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  purpose      String              @db.VarChar(40)
+  createdAt    DateTime            @default(now())
+  owner        User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   documents    StartupDocument[]
   attachments  MessageAttachment[]
   postMedia    PostMedia[]
@@ -602,27 +603,27 @@ model RecommendationHistory {
 // ───────────────────────── AI ─────────────────────────
 
 model AiAssessment {
-  id                  String               @id @default(cuid())
-  startupId           String
-  requestedById       String?
-  status              AssessmentStatus
-  overallScore        Int?
-  stars               Int?
-  label               String?              @db.VarChar(40)
-  evidenceCompleteness Int
-  confidence          String               @db.VarChar(16)
-  strengths           Json
-  weaknesses          Json
-  risks               Json
-  missingInformation  Json
-  recommendations     Json
+  id                     String               @id @default(cuid())
+  startupId              String
+  requestedById          String?
+  status                 AssessmentStatus
+  overallScore           Int?
+  stars                  Int?
+  label                  String?              @db.VarChar(40)
+  evidenceCompleteness   Int
+  confidence             String               @db.VarChar(16)
+  strengths              Json
+  weaknesses             Json
+  risks                  Json
+  missingInformation     Json
+  recommendations        Json
   suggestedInvestorTypes Json
-  rubricVersion       String               @db.VarChar(32)
-  engine              String               @db.VarChar(64)
-  createdAt           DateTime             @default(now())
-  startup             Startup              @relation(fields: [startupId], references: [id], onDelete: Cascade)
-  requestedBy         User?                @relation(fields: [requestedById], references: [id], onDelete: SetNull)
-  details             AiAssessmentDetail[]
+  rubricVersion          String               @db.VarChar(32)
+  engine                 String               @db.VarChar(64)
+  createdAt              DateTime             @default(now())
+  startup                Startup              @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  requestedBy            User?                @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+  details                AiAssessmentDetail[]
 
   @@index([startupId, createdAt])
   @@map("ai_assessments")
@@ -905,15 +906,15 @@ model DeviceToken {
 }
 
 model NotificationPreference {
-  userId        String   @id
-  matches       Boolean  @default(true)
-  messages      Boolean  @default(true)
-  meetings      Boolean  @default(true)
-  community     Boolean  @default(true)
-  assessments   Boolean  @default(true)
-  hidePreviews  Boolean  @default(true)
-  updatedAt     DateTime @updatedAt
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId       String   @id
+  matches      Boolean  @default(true)
+  messages     Boolean  @default(true)
+  meetings     Boolean  @default(true)
+  community    Boolean  @default(true)
+  assessments  Boolean  @default(true)
+  hidePreviews Boolean  @default(true)
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("notification_preferences")
 }
@@ -953,18 +954,18 @@ model PipelineNote {
 // ───────────────────────── Trust & safety ─────────────────────────
 
 model VerificationRequest {
-  id           String             @id @default(cuid())
-  userId       String
-  kind         String             @db.VarChar(16)
-  startupId    String?
-  uploadId     String?
-  note         String?            @db.Text
-  status       VerificationStatus @default(PENDING)
-  reviewerId   String?
-  reviewNote   String?            @db.Text
-  reviewedAt   DateTime?
-  createdAt    DateTime           @default(now())
-  user         User               @relation("VerificationRequester", fields: [userId], references: [id], onDelete: Cascade)
+  id         String             @id @default(cuid())
+  userId     String
+  kind       String             @db.VarChar(16)
+  startupId  String?
+  uploadId   String?
+  note       String?            @db.Text
+  status     VerificationStatus @default(PENDING)
+  reviewerId String?
+  reviewNote String?            @db.Text
+  reviewedAt DateTime?
+  createdAt  DateTime           @default(now())
+  user       User               @relation("VerificationRequester", fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([status, createdAt])
   @@map("verification_requests")
@@ -1023,4 +1024,24 @@ model SearchHistory {
 
   @@index([userId, createdAt])
   @@map("search_history")
+}
+
+/// Structured AI interview of a founder: the questions an investor would ask, adaptive follow-ups,
+/// and a report. Turns are stored in order as JSON: { topic, question, answer, followUp, skipped }.
+model FounderInterview {
+  id           String    @id @default(cuid())
+  userId       String
+  status       String    @default("IN_PROGRESS") @db.VarChar(16) // IN_PROGRESS | COMPLETED
+  turns        Json
+  report       Json?
+  overallScore Int?
+  engine       String?   @db.VarChar(40)
+  appliedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  completedAt  DateTime?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("founder_interviews")
 }

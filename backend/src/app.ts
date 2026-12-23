@@ -30,6 +30,7 @@ import { startupsRouter } from './modules/startups/startups.routes';
 import { swipesRouter } from './modules/swipes/swipes.routes';
 import { uploadsRouter } from './modules/uploads/uploads.routes';
 import { exportRouter } from './modules/users/export.routes';
+import { interviewsRouter } from './modules/interviews/interviews.routes';
 
 export function createApp() {
   const app = express();
@@ -106,6 +107,7 @@ export function createApp() {
   v1.use('/reports', reportsRouter);
   v1.use('/verification', verificationRouter);
   v1.use('/ai', aiRouter);
+  v1.use('/interviews', interviewsRouter);
   v1.use('/admin', adminRouter);
   v1.use('/me/export', exportRouter);
   app.use('/api/v1', v1);

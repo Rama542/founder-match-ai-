@@ -318,6 +318,8 @@ class _Shortcuts extends StatelessWidget {
     final items = [
       if (isFounder)
         (Icons.auto_awesome_rounded, 'AI Dashboard', '/ai/dashboard'),
+      if (isFounder)
+        (Icons.record_voice_over_outlined, 'AI Interview', '/ai/interview'),
       (Icons.forum_outlined, 'Pitch Assistant', '/ai/assistant'),
       if (isInvestor) (Icons.view_kanban_outlined, 'Pipeline', '/pipeline'),
       (Icons.event_note_rounded, 'Meetings', '/meetings'),
